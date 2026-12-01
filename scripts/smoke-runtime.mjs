@@ -408,11 +408,19 @@ try {
   // The bridge mints its own sessions: a requested id or directory is dropped.
   const minted = await rpc('session.create', { sessionId: foreignSessionId, cwd: worktreeRepository })
   assert.notEqual(minted.sessionId, foreignSessionId)
-  // A session the bridge did not create stays readable but cannot be driven.
+  // A session the bridge did not create (one started in DSH) stays readable, and
+  // since 0.3.9 the panel may reply to it (`promptHostSessions`, on by default)...
   await rpc('session.history', { sessionId: foreignSessionId })
   for (const [method, payload] of [
     ['session.prompt', { sessionId: foreignSessionId, mode: 'queue', content: [{ type: 'text', text: 'hi' }] }],
     ['commands.execute', { sessionId: foreignSessionId, line: '/plan' }],
+  ]) {
+    const answered = await rpc.request(method, payload)
+    const error = answered.ok ? answered.result?.result?.error : answered.error
+    assert.notEqual(error?.code, 'forbidden', `${method}: ${JSON.stringify(answered)}`)
+  }
+  // ...but the browser never injects page snapshots into it or deletes it.
+  for (const [method, payload] of [
     [BRIDGE_INJECT_BROWSER_SNAPSHOT_METHOD, { sessionId: foreignSessionId, snapshot: 'Page: x' }],
     [BRIDGE_SESSION_PURGE_METHOD, { sessionId: foreignSessionId }],
   ]) {

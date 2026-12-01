@@ -56,16 +56,13 @@ export async function smokeDevLoop({ place, owner, rpc, wsUrl, connectClient, wa
     assert.equal(linked.ok, true, JSON.stringify(linked))
     assert.equal(linked.value.link.origin, 'http://localhost:5173')
 
-    // Linking grants no prompting, steering or injection through the generic paths.
-    for (const [method, payload] of [
-      ['session.prompt', { sessionId: coding, mode: 'queue', content: [{ type: 'text', text: 'hi' }] }],
-      ['commands.execute', { sessionId: coding, line: '/plan' }],
-      [methods.BRIDGE_INJECT_BROWSER_SNAPSHOT_METHOD, { sessionId: coding, snapshot: 'Page: x' }],
-    ]) {
-      const refused = await panel.request(method, payload)
-      const error = refused.ok ? refused.result?.result?.error : refused.error
-      assert.equal(error?.code, 'forbidden', `${method}: ${JSON.stringify(refused)}`)
-    }
+    // Linking does not make the coding session the bridge's own: page snapshots still
+    // cannot be injected into it. (Replying to a DSH conversation is a separate,
+    // general permission, `promptHostSessions`; the main smoke and the dev-loop unit
+    // tests cover it, and a reply here would race the editing turn below.)
+    const injected = await panel.request(methods.BRIDGE_INJECT_BROWSER_SNAPSHOT_METHOD, { sessionId: coding, snapshot: 'Page: x' })
+    const injectError = injected.ok ? injected.result?.result?.error : injected.error
+    assert.equal(injectError?.code, 'forbidden', `inject: ${JSON.stringify(injected)}`)
 
     // A real turn in the coding session edits a file through DSH's write tool.
     await owner('session', 'selectModel', { request: { sessionId: coding, provider: 'scripted', model: 'scripted' } })

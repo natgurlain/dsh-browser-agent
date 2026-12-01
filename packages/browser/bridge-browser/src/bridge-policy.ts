@@ -19,8 +19,10 @@
  *   `workspace.list` answer only about the bridge's own sessions;
  * - no full access: bridge sessions start on a safe preset even when the Host
  *   default is full access, no switch to a full-access preset, and no prompt,
- *   snapshot injection, or command for a session currently running one —
- *   unless the plugin config sets `allowDangerFullAccess`. A preset counts as
+ *   snapshot injection, or command for a bridge session currently running one —
+ *   unless the plugin config sets `allowDangerFullAccess`. A conversation
+ *   started in DSH keeps the preset the user chose there (`auto` included) and
+ *   may still be replied to under `promptHostSessions`. A preset counts as
  *   safe only when the Host's preset table (public API) bundles a
  *   `read-only` or `workspace-write` sandbox, or the operator names it in
  *   `safePermissionPresets`; unknown presets (including `custom`) are refused;

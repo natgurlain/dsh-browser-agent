@@ -1,6 +1,16 @@
 // @vitest-environment jsdom
+import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { checkoutBuild, stampBuild } from '../src/shared/build-stamp'
+
+/** The DSH matrix runs the tests in a plain copy of the repository, without `.git`. */
+function inGitCheckout(): boolean {
+  try {
+    return execFileSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: import.meta.dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() === 'true'
+  } catch {
+    return false
+  }
+}
 import { compareExtensionVersions, releaseTag } from '../src/panel/updates'
 
 const build = { count: 412, commit: 'ab5fc92', dirty: false }
@@ -30,7 +40,7 @@ describe('stampBuild', () => {
 })
 
 describe('checkoutBuild', () => {
-  it('reads this checkout', () => {
+  it.skipIf(!inGitCheckout())('reads this checkout', () => {
     const found = checkoutBuild()
     expect(found).toBeDefined()
     expect(found!.count).toBeGreaterThan(0)
