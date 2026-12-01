@@ -1,4 +1,11 @@
+<div align="center">
+
+<img src="packages/browser/bridge-browser/icon.svg" width="96" alt="">
+
 # dsh-browser-agent
+
+**An AI agent for your real browser that asks before it acts.**<br>
+DeepSeek Harness reads, clicks, types and manages tabs in your own Chrome, Brave or Firefox, with your logins, while you watch and approve from a side panel.
 
 [![Release](https://img.shields.io/github/v/release/natgurlain/dsh-browser-agent?label=release)](https://github.com/natgurlain/dsh-browser-agent/releases)
 [![npm](https://img.shields.io/npm/v/%40natgurlain%2Fdsh-browser-agent?label=npm%20plugin)](https://www.npmjs.com/package/@natgurlain/dsh-browser-agent)
@@ -10,7 +17,11 @@
 
 **English** | [中文](README.zh.md)
 
-Let [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) work in the browser you already use. The agent reads the page you are on, clicks, types, navigates and manages tabs, in your own Chrome, Brave or Firefox (other Chromium browsers should work too), with your logins and cookies, and you watch and approve what it does from a side panel.
+[What it is](#what-it-is) · [Why this one](#why-this-one) · [Quick start](#quick-start) · [Install from a release](#install-from-a-release) · [Capabilities](#core-capabilities) · [Troubleshooting](#troubleshooting) · [Security](#security)
+
+</div>
+
+---
 
 <div align="center">
   <video src="https://github.com/user-attachments/assets/6a71fb20-f4c0-46be-b9fa-c8b64f15f2ba" width="900" controls></video>
@@ -18,9 +29,9 @@ Let [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) wo
 
 <p align="center"><sub>Auto approve in 33 seconds: a form filled in from an email, timesheets approved, three shops compared. A real recording of the extension; the model's replies are scripted and the pages are local demo pages. <a href="https://github.com/user-attachments/assets/6a71fb20-f4c0-46be-b9fa-c8b64f15f2ba">Direct link to the video</a>.</sub></p>
 
-> Based on [dsh-browser](https://github.com/omdsh-dev/dsh-browser) by Yuxiang Lin and contributors (MIT). See [NOTICE](NOTICE).
+Let [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) work in the browser you already use. The agent reads the page you are on, clicks, types, navigates and manages tabs, in your own Chrome, Brave or Firefox (other Chromium browsers should work too), with your logins and cookies, and you watch and approve what it does from a side panel.
 
-**Contents:** [What it is](#what-it-is) · [Why this one](#why-this-one) · [Quick start](#quick-start) · [Install from a release](#install-from-a-release) · [Core capabilities](#core-capabilities) · [Detailed installation and usage](#detailed-installation-and-usage) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Security](#security)
+> Based on [dsh-browser](https://github.com/omdsh-dev/dsh-browser) by Yuxiang Lin and contributors (MIT). See [NOTICE](NOTICE).
 
 ## What it is
 
@@ -30,6 +41,9 @@ Two parts that ship together in this repository:
 - **A DSH plugin** (the "bridge") that gives DSH the `browser_*` tools and talks to the extension over a local, authenticated connection.
 
 It works with the DeepSeek Harness desktop app and with `dsh web`, uses whatever models you have configured there, and can also be driven from Claude Code, Cursor or Codex through MCP.
+
+<p align="center"><img src="docs/images/dsh-browser-agent-dark.png" width="900" alt="The agent summarising the DeepSeek Harness repository in Brave, with the side panel on the right"></p>
+<p align="center"><sub>The side panel next to the page it is working on: an AI badge on the tab, a Stop button, and the conversation.</sub></p>
 
 ## Why this one
 
@@ -76,6 +90,9 @@ grep ' install.sh$' SHA256SUMS | sha256sum -c -    # macOS: shasum -a 256 -c -
 bash install.sh --release "$tag"
 ```
 
+<details>
+<summary><b>Windows (PowerShell)</b></summary>
+
 Windows, in PowerShell (the release path of `install.ps1` has not been run on a Windows machine yet):
 
 ```powershell
@@ -86,6 +103,8 @@ $want = (Select-String -Path SHA256SUMS -Pattern ' install\.ps1$').Line.Split(' 
 if ((Get-FileHash install.ps1 -Algorithm SHA256).Hash -ne $want) { throw 'install.ps1 does not match SHA256SUMS' }
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 --release $tag
 ```
+
+</details>
 
 The same digests are printed in the notes of each [release](https://github.com/natgurlain/dsh-browser-agent/releases). The shorter form below runs the installer without checking the script first; what the installer downloads is still verified:
 
@@ -100,7 +119,8 @@ When the installer opens `chrome://extensions`, follow its instructions to load 
 > [!IMPORTANT]
 > The unscoped [`dsh-browser`](https://www.npmjs.com/package/dsh-browser) package on npm belongs to a different project and is not affiliated with this repository. This project's npm package is [`@natgurlain/dsh-browser-agent`](https://www.npmjs.com/package/@natgurlain/dsh-browser-agent); it holds the plugin only, so use the installer above to get the extension too.
 
-### Plugin only, without the installer
+<details>
+<summary><b>Plugin only, without the installer</b></summary>
 
 If you would rather add the plugin with DSH's own plugin command, each release also carries the plugin package and the extension builds on their own:
 
@@ -112,7 +132,12 @@ The plugin package is `@natgurlain/dsh-browser-agent` since v0.3.5; it was `dsh-
 
 Then download `dsh-browser-chrome-v0.3.10.zip` (or the Firefox zip) from the same [release](https://github.com/natgurlain/dsh-browser-agent/releases), unzip it, load it with **Load unpacked** on your browser's extensions page, and open the side panel. An extension installed this way has no token yet: it shows a short code, and typing that code into the card that appears in DSH connects the two. For the DeepSeek Harness desktop app, use the installer above: it registers the plugin with the app for you.
 
+</details>
+
 ## Core capabilities
+
+<details>
+<summary><b>All browser tools</b></summary>
 
 | Capability | Tool | Notes |
 |---|---|---|
@@ -143,6 +168,8 @@ Then download `dsh-browser-chrome-v0.3.10.zip` (or the Firefox zip) from the sam
 | Send images | `session.prompt` / `session.attachment` | Host-capability-gated image drafts, image-only prompts, and durable history previews |
 | Quote a selection | side panel composer | Text you highlight in the page appears in the composer and is sent with your next message as fenced, attributed page content |
 | Continue generating | side panel | Continue an interrupted response when the host offers it |
+
+</details>
 
 Clicks, text entry, and scrolling run in the selected document, including cross-origin iframes. Chrome uses its debugger for native keyboard events, caret insertion, system paste, and file uploads. Screenshots require an active tab in a focused window; `browser_follow_tab { activate: true }` brings the controlled page to the front.
 
@@ -176,6 +203,9 @@ Set `mcp: { enabled: true }` in the `bridge-browser` plugin config. Then registe
 
 Turn them on in the side panel under **Settings → Learning (experimental)**. Every replayed or learned action still passes the pause gate, site policy, taint rules, kill switch, approval cards and audit log.
 
+<details>
+<summary><b>What each feature does</b></summary>
+
 - **Save as workflow.** With "Record runs" on, the agent's successful steps are kept in memory together with how to find each element again: role, accessible name, text, and a CSS fallback. **Save as workflow** writes them to `browser-workflows/<name>.workflow.json` in the session workspace. You choose which typed values become parameters. Values typed into sensitive fields are never stored; they become required parameters instead. Each saved workflow is also offered as a DSH skill.
   - `browser_workflow_run` replays a workflow and looks up every element fresh. When the element is gone or ambiguous it stops and hands the step to the model.
   - The panel can schedule a workflow to run in its own conversation, at most once per minute. Its approval cards still ask and fail closed when nobody answers. Workflows with sensitive inputs cannot be scheduled.
@@ -185,11 +215,14 @@ Turn them on in the side panel under **Settings → Learning (experimental)**. E
 - **Site drivers** (Chrome only; developer tools must be allowed). For sites you list, the same-origin request behind an agent action is proposed as a typed tool (`browser_site_<host>_<name>`). Nothing is saved until you approve it, and cookies, tokens and sensitive fields are never stored: tokens are read from the page each time. Every use shows the exact request on its own card. If a driver fails, the agent goes back to the page UI. Drivers can be exported and imported as JSON.
 - **Failure fixtures.** A failed step saves a sanitized copy of the page, with sensitive values masked and scripts removed, plus the intended action under `browser-fixtures/` in the session workspace. Pages that are blocked or not shared are skipped, and each save is recorded in the audit log. `node benchmark/import-fixtures.mjs <dir>` turns these files into benchmark task files. `benchmark/online-mind2web/` loads an Online-Mind2Web subset at runtime and renders a static leaderboard from results produced elsewhere. Neither has a runner yet: `benchmark/run.mjs` runs only the built-in tasks (see [benchmark/README.md](benchmark/README.md)).
 
+</details>
+
 ## Detailed installation and usage
 
 Requirements: Node.js `>=24.9.0`, Corepack/pnpm, and Chrome 125+ or Firefox 140+. Windows additionally needs Windows PowerShell 5.1, which ships with Windows, or PowerShell 7+.
 
-### Install or update
+<details>
+<summary><b>Install or update</b></summary>
 
 Run the [release install commands](#install-from-a-release), or `./scripts/install.sh` from a checkout, to install. It is one command on macOS and Linux; the installer does the rest:
 
@@ -226,7 +259,10 @@ cd dsh-browser-agent
 
 On Windows, run `.\scripts\install.ps1` from the checkout instead. After pulling or switching revisions, rerun the installer and reload the extension.
 
-### Uninstall
+</details>
+
+<details>
+<summary><b>Uninstall</b></summary>
 
 Open **Settings → Uninstall dsh-browser** in the extension, copy the command, and run it in Terminal.
 
@@ -246,7 +282,10 @@ From a checkout, run `bash scripts/uninstall.sh` or `.\scripts\uninstall.ps1`.
 
 The uninstaller also removes the bridge from the desktop app's `desktop` profile, through the CLI bundled in the app (`--desktop-app <path>` or `DSH_DESKTOP_APP` when the app is not in `/Applications` or `~/Applications`). If the app cannot be found, that registration and the files it shares stay in place and the uninstaller says so.
 
-### Firefox source build
+</details>
+
+<details>
+<summary><b>Firefox source build</b></summary>
 
 Firefox uses a separate MV3 manifest, event-page background, and sidebar. Build it from a checkout, then open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `extensions/dsh-browser/dist-firefox/manifest.json`:
 
@@ -256,6 +295,8 @@ pnpm --filter dsh-browser-extension run build:firefox
 ```
 
 The bridge address is still auto-discovered. Firefox add-ons are not installed by the installer: open the side panel, and type the code it shows into the card that appears in DSH (see [docs/store/README.md](docs/store/README.md#pairing-a-store-installed-extension)). Pasting the bridge token from `~/.dsh/ext-bridge-token` into the extension settings still works as a fallback. Signed distribution can package the same `dist-firefox/` output.
+
+</details>
 
 ### Start and use
 
@@ -286,7 +327,8 @@ Local Chrome use requires no configuration: the installer places the bridge toke
 - If the plugin config pins its own `token`, paste that token into the extension settings; the installed copy only tracks `~/.dsh/ext-bridge-token`.
 - After updating, reload the extension and restart DSH together: the bridge handshake is versioned, and an older extension or plugin is refused with a "protocol version mismatch" close.
 
-### Bridge security
+<details>
+<summary><b>Bridge security</b></summary>
 
 - Every client authenticates, loopback included, with a mutual HMAC challenge-response over the bridge token (handshake v3); the token itself never crosses the wire, and the extension refuses a bridge that cannot prove the token back.
 - Both proofs bind the address and port the extension dialed, and the bridge checks them against the socket it accepted, so a local process that relays the handshake from another port cannot complete it. Every later frame in both directions carries a MAC under a per-connection key and a strict sequence number; an unsealed, replayed, reordered, or altered frame closes the connection. Frames are authenticated, not encrypted: another local process able to observe loopback traffic can still read them. Because of the endpoint binding, a bridge reached through a port forward (Docker `-p`, SSH tunnels) on a different port is refused unless that loopback port is listed in the plugin config's `forwardedPorts` **and** `allowForwardedPorts: true` is set. Whatever listens on a forwarded port sits in the middle and can read every frame (session transcripts, page content), so list only forwards you control: a local process that binds a listed port while it is free can relay through it. The advertised capabilities are bound into both proofs too (protocol v4), so even a trusted forward cannot switch the developer-tools group on or change snapshot limits. A DNS name in the bridge URL is accepted only when the bridge listens on loopback; LAN or remote bridges must be dialed by IP address.
@@ -295,6 +337,8 @@ Local Chrome use requires no configuration: the installer places the bridge toke
 - The bridge forwards only the Host methods the extension uses. It acts only in sessions it created itself: `session.create` always mints a fresh session (any `sessionId`, `cwd`, or `workspaceId` from the extension is dropped), ownership is remembered in `~/.dsh/browser-bridge-sessions.json` and by the bridge workspace directory, and only those sessions can be prompted, changed, injected into, or deleted from the browser. Desktop and CLI sessions do not appear in the panel's history picker; when one of them drives the browser, its history can still be shown (for an approval) and stopped, but not prompted. Subagent sessions are never reachable.
 - Full access stays out of the browser's reach: new browser sessions start on a restricted preset even when the Host default is full access; switching to a full-access preset, and prompting, injecting into, or running commands in a session that currently runs one, is refused. A preset counts as restricted only when the Host's preset table bundles a `read-only` or `workspace-write` sandbox (or you list it in `safePermissionPresets`); unknown presets, renamed full-access presets, and `custom` are refused, and `/permission` lines are accepted only in the exact `/permission <preset>` form. Set `allowDangerFullAccess: true` in the plugin config to lift these limits.
 - A stored relay key is spent only against the address it was saved for: model discovery with a different address needs the key re-entered, and changing a relay's address without re-entering its key clears the stored key.
+
+</details>
 
 ## Development
 
@@ -314,3 +358,11 @@ Build, test and release notes for contributors are in [docs/development.md](docs
 
   A conversation stays unrestricted only while everything it read is exempt, counting every frame whose content was read; screenshots, PDFs, console output and other developer-tools reads restrict it unless every frame in the tab is one of your own local pages, and captured network requests and response bodies always restrict it (they quote every host the page talked to). The first other page restricts it as before, and the exempt pages read earlier are then treated as sources too (also after **Trust** lifted a restriction, and in conversations forked from it). The exceptions never change where data may go: a restricted conversation still asks before sending data to a local address or to a trusted site.
 - **What that leaves open.** A local page that shows content you did not write (a local mail or feed reader, a proxy, a preview of a downloaded file, a dev server rendering user-generated data) and a trusted site that shows other people's content (comments, tickets, mail) can carry instructions aimed at the agent, and a conversation that read only such pages is not restricted. Turn the matching setting off if that applies to you.
+
+## More DSH plugins
+
+| | Plugin | What it does |
+|---|---|---|
+| <img src="https://github.com/natgurlain/dsh-dreaming/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-dreaming**](https://github.com/natgurlain/dsh-dreaming) | Turns past sessions into reviewed, versioned memory while you're idle |
+| <img src="https://github.com/natgurlain/dsh-remote/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-remote**](https://github.com/natgurlain/dsh-remote) | Work on a remote machine over SSH; keys and models stay local |
+| <img src="https://github.com/natgurlain/dsh-free-web-search/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-free-web-search**](https://github.com/natgurlain/dsh-free-web-search) | `web_search` without paying for a search API |

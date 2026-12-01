@@ -1,4 +1,11 @@
+<div align="center">
+
+<img src="packages/browser/bridge-browser/icon.svg" width="96" alt="">
+
 # dsh-browser-agent
+
+**在你自己的浏览器里工作、动手之前先征求你同意的 AI 智能体。**<br>
+DeepSeek Harness 在你的 Chrome、Brave 或 Firefox 里读取页面、点击、输入、管理标签页，保留你的登录态；你在侧边栏里查看并批准每一步。
 
 [![Release](https://img.shields.io/github/v/release/natgurlain/dsh-browser-agent?label=release)](https://github.com/natgurlain/dsh-browser-agent/releases)
 [![npm](https://img.shields.io/npm/v/%40natgurlain%2Fdsh-browser-agent?label=npm%20plugin)](https://www.npmjs.com/package/@natgurlain/dsh-browser-agent)
@@ -10,7 +17,11 @@
 
 [English](README.md) | **中文**
 
-让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）在你日常使用的浏览器里工作。智能体读取你正在看的页面，点击、输入、导航、管理标签页，用的是你自己的 Chrome、Brave 或 Firefox（其他 Chromium 浏览器应当也可用），保留你的登录态和 Cookie；你在侧边栏里查看并批准它的每一步。
+[这是什么](#这是什么) · [为什么用它](#为什么用它) · [快速开始](#快速开始) · [从发布版本安装](#从发布版本安装) · [核心能力](#核心能力) · [故障排查](#故障排查) · [安全](#安全)
+
+</div>
+
+---
 
 <div align="center">
   <video src="https://github.com/user-attachments/assets/6a71fb20-f4c0-46be-b9fa-c8b64f15f2ba" width="900" controls></video>
@@ -18,9 +29,9 @@
 
 <p align="center"><sub>33 秒看“自动批准”：根据邮件填好表单、批准工时表、比较三家店铺。这是扩展的真实录屏；模型的回复是预先编写的，页面是本地演示页面。<a href="https://github.com/user-attachments/assets/6a71fb20-f4c0-46be-b9fa-c8b64f15f2ba">视频直链</a>。</sub></p>
 
-> 基于 Yuxiang Lin 及贡献者的 [dsh-browser](https://github.com/omdsh-dev/dsh-browser)（MIT 许可）。见 [NOTICE](NOTICE)。
+让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）在你日常使用的浏览器里工作。智能体读取你正在看的页面，点击、输入、导航、管理标签页，用的是你自己的 Chrome、Brave 或 Firefox（其他 Chromium 浏览器应当也可用），保留你的登录态和 Cookie；你在侧边栏里查看并批准它的每一步。
 
-**目录：** [这是什么](#这是什么) · [为什么用它](#为什么用它) · [快速开始](#快速开始) · [从发布版本安装](#从发布版本安装) · [核心能力](#核心能力) · [详细安装与使用](#详细安装与使用) · [故障排查](#故障排查) · [开发](#开发) · [安全](#安全)
+> 基于 Yuxiang Lin 及贡献者的 [dsh-browser](https://github.com/omdsh-dev/dsh-browser)（MIT 许可）。见 [NOTICE](NOTICE)。
 
 ## 这是什么
 
@@ -30,6 +41,9 @@
 - **DSH 插件**（“桥”），为 DSH 提供 `browser_*` 工具，并通过本机的、经过认证的连接与扩展通信。
 
 它可以配合 DeepSeek Harness 桌面应用或 `dsh web` 使用，使用你在其中配置的模型，也可以通过 MCP 由 Claude Code、Cursor 或 Codex 驱动。
+
+<p align="center"><img src="docs/images/dsh-browser-agent-dark.png" width="900" alt="智能体在 Brave 中总结 DeepSeek Harness 仓库，右侧为侧边栏"></p>
+<p align="center"><sub>侧边栏与它正在操作的页面并排：标签页上的 AI 标记、停止按钮和对话。</sub></p>
 
 ## 为什么用它
 
@@ -76,6 +90,9 @@ grep ' install.sh$' SHA256SUMS | sha256sum -c -    # macOS: shasum -a 256 -c -
 bash install.sh --release "$tag"
 ```
 
+<details>
+<summary><b>Windows（PowerShell）</b></summary>
+
 Windows（PowerShell；`install.ps1` 的发布版本路径尚未在 Windows 机器上运行过）：
 
 ```powershell
@@ -86,6 +103,8 @@ $want = (Select-String -Path SHA256SUMS -Pattern ' install\.ps1$').Line.Split(' 
 if ((Get-FileHash install.ps1 -Algorithm SHA256).Hash -ne $want) { throw 'install.ps1 does not match SHA256SUMS' }
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 --release $tag
 ```
+
+</details>
 
 同样的校验值也印在每个[发布版本](https://github.com/natgurlain/dsh-browser-agent/releases)的说明里。下面的简短形式不会先核对安装脚本本身；安装器下载的内容仍会被校验：
 
@@ -100,7 +119,8 @@ curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-
 > [!IMPORTANT]
 > npm 上未加 scope 的 [`dsh-browser`](https://www.npmjs.com/package/dsh-browser) 包属于另一个项目，与本仓库无关。本项目的 npm 包是 [`@natgurlain/dsh-browser-agent`](https://www.npmjs.com/package/@natgurlain/dsh-browser-agent)，其中只有插件；要同时安装扩展，请使用上方安装器。
 
-### 只装插件，不用安装器
+<details>
+<summary><b>只装插件，不用安装器</b></summary>
 
 如果你想用 DSH 自己的插件命令安装，每个发布版本也单独附带了插件包和扩展构建：
 
@@ -112,7 +132,12 @@ dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/rel
 
 然后从同一个[发布页](https://github.com/natgurlain/dsh-browser-agent/releases)下载 `dsh-browser-chrome-v0.3.10.zip`（或 Firefox 的 zip），解压后在浏览器的扩展管理页用**加载已解压的扩展程序**加载，再打开侧边栏。这样安装的扩展还没有 token：它会显示一个短码，把它输入 DSH 中出现的卡片即可连接。如果使用 DeepSeek Harness 桌面应用，请使用上面的安装器：它会替你把插件注册到应用中。
 
+</details>
+
 ## 核心能力
+
+<details>
+<summary><b>全部浏览器工具</b></summary>
 
 | 能力 | 工具 | 说明 |
 |---|---|---|
@@ -143,6 +168,8 @@ dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/rel
 | 发送图片 | `session.prompt` / `session.attachment` | 按宿主能力启用图片草稿、纯图片消息和持久历史预览 |
 | 引用选中内容 | 侧栏输入框 | 在页面里划选的文字会出现在输入框，随下一条消息一起发送，并带上来源与不可信内容边界 |
 | 继续生成 | 侧栏 | 请求失败后，点击出现的“继续生成”按钮继续对话 |
+
+</details>
 
 点击、文本输入和滚动操作在指定文档中执行，支持跨域 iframe。Chrome 通过调试器执行原生键盘事件、光标位置插入、系统粘贴和文件上传。截图要求受控标签页处于活动状态且窗口聚焦，可以使用 `browser_follow_tab { activate: true }` 将页面切到前台。
 
@@ -176,6 +203,9 @@ dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/rel
 
 在侧栏 **设置 → 学习功能（实验性）** 中开启。每个重放或学到的操作仍然经过暂停闸门、站点策略、污染规则、紧急停止、批准卡片和审计日志。
 
+<details>
+<summary><b>各功能说明</b></summary>
+
 - **保存为工作流。** 开启“记录运行”后，代理每个成功的步骤会和重新定位该元素的方式（角色、可访问名称、文本，以及 CSS 后备）一起保存在内存中。**保存为工作流** 会把它们写入会话工作区的 `browser-workflows/<名称>.workflow.json`，由你选择哪些输入值成为参数。输入到敏感字段的值从不存储，而是作为必填参数。每个保存的工作流也会作为 DSH 技能提供。
   - `browser_workflow_run` 重放工作流，每一步都重新查找元素；元素不存在或有歧义时停下，把这一步交给模型。
   - 面板可以把工作流定时在它所属的会话中运行，最短每分钟一次。批准卡片照常询问，无人回应时默认拒绝。含敏感输入的工作流不能定时。
@@ -185,11 +215,14 @@ dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/rel
 - **站点驱动**（仅 Chrome，需允许开发者工具）。对你列出的站点，代理操作背后的同源请求会被建议为一个类型化工具（`browser_site_<主机>_<名称>`）。经你批准才会保存；Cookie、令牌和敏感字段从不存储，令牌每次都从页面读取。每次使用都会在单独的卡片上显示确切请求；驱动失败时代理改用页面界面。驱动可以导出和导入为 JSON。
 - **失败样例。** 步骤失败时，在会话工作区的 `browser-fixtures/` 下保存脱敏的页面副本（敏感值已遮盖，脚本已移除）和预期操作。被阻止或未共享的页面会跳过，每次保存都会记入审计日志。`node benchmark/import-fixtures.mjs <目录>` 可把这些文件转为基准任务文件。`benchmark/online-mind2web/` 在运行时加载 Online-Mind2Web 子集，并用其他地方产生的结果生成静态排行榜。两者都还没有 runner：`benchmark/run.mjs` 只运行内置任务（见 [benchmark/README.md](benchmark/README.md)）。
 
+</details>
+
 ## 详细安装与使用
 
 前置要求：Node.js `>=24.9.0`、Corepack/pnpm，以及 Chrome 125+ 或 Firefox 140+。Windows 还需要系统自带的 Windows PowerShell 5.1，或 PowerShell 7+。
 
-### 安装或更新
+<details>
+<summary><b>安装或更新</b></summary>
 
 运行[发布版本安装命令](#从发布版本安装)，或在 checkout 中运行 `./scripts/install.sh` 即可安装。在 macOS 和 Linux 上只需一条命令，其余由安装器完成：
 
@@ -226,7 +259,10 @@ cd dsh-browser-agent
 
 Windows 请在 checkout 中运行 `.\scripts\install.ps1`。拉取或切换版本后，请重新运行安装器并重新加载扩展。
 
-### 卸载
+</details>
+
+<details>
+<summary><b>卸载</b></summary>
 
 在扩展的**设置 → 卸载 dsh-browser**中复制命令，然后在终端运行。
 
@@ -246,7 +282,10 @@ Windows 请运行：
 
 卸载器也会通过应用自带的 CLI 从桌面应用的 `desktop` profile 中移除桥插件（应用不在 `/Applications` 或 `~/Applications` 时，用 `--desktop-app <路径>` 或 `DSH_DESKTOP_APP` 指定）。找不到应用时，该注册及其共用的文件会保留，卸载器会给出说明。
 
-### Firefox 源码构建
+</details>
+
+<details>
+<summary><b>Firefox 源码构建</b></summary>
 
 Firefox 使用独立的 MV3 manifest、事件页后台和 Sidebar。在 checkout 中构建后，打开 `about:debugging#/runtime/this-firefox`，选择「临时载入附加组件」，再选取 `extensions/dsh-browser/dist-firefox/manifest.json`：
 
@@ -256,6 +295,8 @@ pnpm --filter dsh-browser-extension run build:firefox
 ```
 
 桥地址仍会自动探测。Firefox 附加组件不由安装器安装：打开侧边栏后会显示一个配对码，把它输入 DSH 中出现的卡片即可（见 [docs/store/README.md](docs/store/README.md#pairing-a-store-installed-extension)）。把 `~/.dsh/ext-bridge-token` 中的桥接 token 粘贴到扩展设置中仍可作为备用方式。签名发布时可直接使用同一份 `dist-firefox/` 产物。
+
+</details>
 
 ### 启动与使用
 
@@ -286,7 +327,8 @@ Chrome 本机使用无需配置：安装器会把桥接 token 放到已安装的
 - 如果插件配置固定了自己的 `token`，请把该 token 粘贴到扩展设置中；已安装扩展里的副本只跟随 `~/.dsh/ext-bridge-token`。
 - 更新后请同时重新加载扩展并重启 DSH：桥接握手带有版本号，旧版扩展或插件会被拒绝，并以「protocol version mismatch」关闭连接。
 
-### 桥接安全
+<details>
+<summary><b>桥接安全</b></summary>
 
 - 所有客户端（包括本机回环）都通过桥接令牌完成双向 HMAC 质询-应答（握手 v3）；令牌本身不经过网络，扩展会拒绝无法反向证明令牌的桥接。
 - 两侧证明都绑定扩展实际拨号的地址和端口，桥接会与它接受的套接字核对，因此从其他端口转发握手的本地进程无法完成握手。握手之后每一帧（双向）都带有按连接派生的密钥和严格递增序号的 MAC；未封装、重放、乱序或篡改的帧会直接断开连接。帧只做认证、不加密。经端口转发（Docker `-p`、SSH 隧道）以不同端口访问桥接时会被拒绝，除非在插件配置 `forwardedPorts` 中列出该回环端口**并且**设置 `allowForwardedPorts: true`。在转发端口上监听的程序位于中间，可以读取每一帧（会话记录、页面内容），因此只列出你控制的转发：在列出的端口空闲时绑定它的本地进程可以借它中转。双方声明的能力（caps）也绑定在两侧证明中（协议 v4），即使是受信任的转发也无法开启开发者工具组或修改快照上限。桥接 URL 中的 DNS 名称仅在桥接监听回环地址时被接受；局域网或远程桥接必须用 IP 地址连接。
@@ -295,6 +337,8 @@ Chrome 本机使用无需配置：安装器会把桥接 token 放到已安装的
 - 桥只转发扩展实际用到的 Host 方法。扩展只能在桥接自己创建的会话中发送提示、修改设置、注入页面快照或删除会话：`session.create` 总是新建会话（忽略扩展传入的 `sessionId`、`cwd`、`workspaceId`），归属记录在 `~/.dsh/browser-bridge-sessions.json` 和桥接工作区目录中。桌面端和 CLI 会话不出现在侧边栏的历史列表中；它们驱动浏览器时，仍可查看历史（用于审批）和停止，但不能从浏览器发送提示。子代理会话始终不可访问。
 - 新的浏览器会话即使宿主默认是完全访问，也会以受限预设启动；切换到完全访问预设，以及在当前运行完全访问预设的会话中发送提示、注入或执行命令都会被拒绝。只有宿主预设表中沙箱为 `read-only` 或 `workspace-write` 的预设（或列在 `safePermissionPresets` 中的预设）被视为受限；未知预设、改名的完全访问预设以及 `custom` 都会被拒绝，`/permission` 只接受严格的 `/permission <preset>` 形式。在插件配置中设置 `allowDangerFullAccess: true` 可解除这些限制。
 - 中转站的已存密钥只会发送到保存时的地址：用不同地址测试模型列表需要重新输入密钥；修改中转站地址但未重新输入密钥时，已存密钥会被清除。
+
+</details>
 
 ## 开发
 
@@ -314,3 +358,11 @@ Chrome 本机使用无需配置：安装器会把桥接 token 放到已安装的
 
   只有读取的内容（含被读取的每个 iframe）全部豁免时，对话才不受限；截图、PDF、开发者工具输出和带有控制台错误的结果总会限制对话。读到其他页面后照常受限，此前读过的豁免页面也计入来源（通过**信任**解除限制之后、以及由该对话分叉出的对话同样如此）。这两项例外不改变数据可以去哪里：受限的对话向本地地址或受信任站点发送数据仍需询问。
 - **仍然存在的风险。** 显示非你本人内容的本地页面（本地邮件或订阅阅读器、代理、下载文件的预览、渲染用户内容的开发服务器），以及显示他人内容的受信任站点（评论、工单、邮件），都可能带有针对助手的指令，而只读过这类页面的对话不受限。如有这种情况，请关闭对应开关。
+
+## 更多 DSH 插件
+
+| | 插件 | 作用 |
+|---|---|---|
+| <img src="https://github.com/natgurlain/dsh-dreaming/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-dreaming**](https://github.com/natgurlain/dsh-dreaming) | 在你空闲时把过往会话整理成经审阅、带版本的记忆 |
+| <img src="https://github.com/natgurlain/dsh-remote/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-remote**](https://github.com/natgurlain/dsh-remote) | 通过 SSH 在远程机器上工作；密钥和模型留在本机 |
+| <img src="https://github.com/natgurlain/dsh-free-web-search/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-free-web-search**](https://github.com/natgurlain/dsh-free-web-search) | 无需付费搜索 API 的 `web_search` |
