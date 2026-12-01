@@ -8,6 +8,7 @@
 DeepSeek Harness 在你的 Chrome、Brave 或 Firefox 里读取页面、点击、输入、管理标签页，保留你的登录态；你在侧边栏里查看并批准每一步。
 
 [![Release](https://img.shields.io/github/v/release/natgurlain/dsh-browser-agent?label=release)](https://github.com/natgurlain/dsh-browser-agent/releases)
+[![CI](https://github.com/natgurlain/dsh-browser-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/natgurlain/dsh-browser-agent/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/%40natgurlain%2Fdsh-browser-agent?label=npm%20plugin)](https://www.npmjs.com/package/@natgurlain/dsh-browser-agent)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/extension-Manifest%20V3-4d6bfe)

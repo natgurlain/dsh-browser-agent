@@ -8,6 +8,7 @@
 DeepSeek Harness reads, clicks, types and manages tabs in your own Chrome, Brave or Firefox, with your logins, while you watch and approve from a side panel.
 
 [![Release](https://img.shields.io/github/v/release/natgurlain/dsh-browser-agent?label=release)](https://github.com/natgurlain/dsh-browser-agent/releases)
+[![CI](https://github.com/natgurlain/dsh-browser-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/natgurlain/dsh-browser-agent/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/%40natgurlain%2Fdsh-browser-agent?label=npm%20plugin)](https://www.npmjs.com/package/@natgurlain/dsh-browser-agent)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/extension-Manifest%20V3-4d6bfe)
