@@ -188,8 +188,10 @@ const TAINT_WRITE_DENIED_SEGMENTS: ReadonlySet<string> = new Set(['.git', '.gith
  * Denial reason for a file write of a tainted session, or undefined when it
  * stays inside the workspace, outside {@link TAINT_WRITE_DENIED_SEGMENTS},
  * and asks for no wider sandbox. Fails closed like {@link workspaceReadDenial}.
+ * @param cwd - the session's current directory, which the file tools resolve a
+ *   relative path against; without it a relative path is refused.
  */
-export function workspaceWriteDenial(name: string, args: unknown, workspace: string | undefined): string | undefined {
+export function workspaceWriteDenial(name: string, args: unknown, workspace: string | undefined, cwd?: string): string | undefined {
   const arg = TAINT_WORKSPACE_WRITE_TOOLS.get(name)
   if (arg === undefined) return undefined
   const deny = (why: string): string => `Tool "${name}" may only write inside this session's workspace while the session holds untrusted web page content (${why}). `
@@ -199,10 +201,12 @@ export function workspaceWriteDenial(name: string, args: unknown, workspace: str
   if (record.sandbox_permissions !== undefined) return deny('a wider sandbox is not available')
   const raw = record[arg]
   if (typeof raw !== 'string' || raw.trim() === '') return deny('no path was given')
-  // The tools resolve a relative path against the session's current directory, which can differ from the workspace.
-  if (!isAbsolute(raw)) return deny(`use an absolute path inside ${workspace}`)
+  // The tools resolve a relative path against the session's current directory, which can differ from
+  // the workspace: resolve it the same way, then hold the result to the same rules.
+  if (!isAbsolute(raw) && (cwd === undefined || !isAbsolute(cwd))) return deny(`use an absolute path inside ${workspace}`)
+  const path = isAbsolute(raw) ? resolve(raw) : resolve(cwd as string, raw)
   const root = realPathOf(workspace, true)
-  const target = realPathOf(resolve(raw), true)
+  const target = realPathOf(path, true)
   const rel = relative(root, target)
   if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return deny(`${raw} is outside the workspace`)
   // Case-insensitive file systems (macOS, Windows): `.GIT` is `.git`.
@@ -211,7 +215,7 @@ export function workspaceWriteDenial(name: string, args: unknown, workspace: str
   if (segment !== undefined) return deny(`${segment} is protected`)
   // A symlink as the target (dangling or not) would write wherever it points.
   try {
-    if (lstatSync(resolve(raw)).isSymbolicLink()) return deny(`${raw} is a symbolic link`)
+    if (lstatSync(path).isSymbolicLink()) return deny(`${raw} is a symbolic link`)
   } catch { /* does not exist yet: a new file */ }
   return undefined
 }
@@ -222,13 +226,17 @@ export const TAINT_ASK_TOOLS: ReadonlySet<string> = new Set(['bash'])
 /** Longest shell command put to the user while tainted: longer ones are refused, never shown cut. */
 export const TAINT_ASK_MAX_COMMAND = 4000
 
-/** The question put to the user for a tainted session's shell command. */
-export function taintAskReason(name: string, args: unknown, cause: string | undefined): string {
+/**
+ * The question put to the user for a tainted session's shell command.
+ * @param reviewerNote - why Auto approve's reviewer did not let it run on its own, when it was asked.
+ */
+export function taintAskReason(name: string, args: unknown, cause: string | undefined, reviewerNote?: string): string {
   const record = isRecord(args) ? args : {}
   const command = typeof record.command === 'string' ? record.command : JSON.stringify(args)
   const workdir = typeof record.workdir === 'string' ? ` (in ${record.workdir})` : ''
+  const note = reviewerNote === undefined ? '' : `Auto approve's reviewer did not run it on its own: ${reviewerNote} `
   return `This conversation read untrusted web content${cause === undefined ? '' : ` (${cause})`}, so a page may be steering it. `
-    + `Allow this ${name} command once?${workdir}\n\n${command}`
+    + `${note}Allow this ${name} command once?${workdir}\n\n${command}`
 }
 
 /**
@@ -506,6 +514,15 @@ export interface SessionTaintOptions {
    * those calls are denied outright, as before.
    */
   askUser?: (request: { sessionId: string; toolName: string; callId: string; reason: string; signal: AbortSignal }) => Promise<string>
+  /**
+   * Auto approve for a tainted session's shell command: asked only when DSH's own
+   * permission decision already allows the command (the user chose not to be
+   * asked, e.g. the `auto` preset). `allowed` runs it with no card; otherwise
+   * the user is asked as before, with the reviewer's reason on the card.
+   */
+  reviewShell?: (request: { sessionId: string; command: string; signal: AbortSignal }) => Promise<{ allowed: boolean; reason: string }>
+  /** The session's current directory, which the file tools resolve relative paths against. */
+  currentDirectory?: (agent: unknown) => string | undefined
 }
 
 /** The slice of a dsh Agent the taint guard reads. */
@@ -577,12 +594,24 @@ export function installSessionTaint(ctx: Context, registry: SessionTaintRegistry
       // A wider sandbox for a page-steered command is never offered, and the user must see all of it.
       if (record.sandbox_permissions !== undefined) return decision
       if (typeof record.command !== 'string' || record.command.length > TAINT_ASK_MAX_COMMAND) return decision
+      const signal = exec.signal ?? new AbortController().signal
+      // DSH would run it without asking (the user's preset): Auto approve's reviewer decides first.
+      let reviewerNote: string | undefined
+      if (decision.kind === 'allow' && options.reviewShell !== undefined) {
+        const verdict = await options.reviewShell({ sessionId, command: record.command, signal })
+          .catch(() => ({ allowed: false, reason: 'The reviewer could not decide.' }))
+        if (verdict.allowed) {
+          grants.add(rawExec as object)
+          return decision
+        }
+        reviewerNote = verdict.reason
+      }
       const outcome = await ask({
         sessionId,
         toolName: exec.name,
         callId: exec.callId as string,
-        reason: taintAskReason(exec.name, exec.arguments, registry.effective(sessionId)?.firstTool),
-        signal: exec.signal ?? new AbortController().signal,
+        reason: taintAskReason(exec.name, exec.arguments, registry.effective(sessionId)?.firstTool, reviewerNote),
+        signal,
       }).catch(() => 'unavailable' as const)
       if (outcome === 'allowed-once') grants.add(rawExec as object)
       return decision
@@ -596,7 +625,11 @@ export function installSessionTaint(ctx: Context, registry: SessionTaintRegistry
     const cause = registry.effective(sessionId)?.firstTool
     const cwd = exec.agent.session?.header?.cwd
     const workspace = typeof cwd === 'string' ? cwd : undefined
-    if (TAINT_WORKSPACE_WRITE_TOOLS.has(exec.name)) return workspaceWriteDenial(exec.name, exec.arguments, workspace)
+    if (TAINT_WORKSPACE_WRITE_TOOLS.has(exec.name)) {
+      let current: string | undefined
+      try { current = options.currentDirectory?.(exec.agent) } catch { current = undefined }
+      return workspaceWriteDenial(exec.name, exec.arguments, workspace, current)
+    }
     if (TAINT_ASK_TOOLS.has(exec.name)) {
       // Consumed: a grant covers this one call.
       if (grants.delete(exec as object)) return undefined

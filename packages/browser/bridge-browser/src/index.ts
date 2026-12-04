@@ -121,7 +121,7 @@ const DEFAULT_DEFER_SESSION_CREATE = true
 const DEFAULT_BEACON = true
 
 /** Reported to MCP clients as the server version; manifest.spec checks it equals package.json's. */
-export const BRIDGE_PACKAGE_VERSION = '0.3.10'
+export const BRIDGE_PACKAGE_VERSION = '0.3.11'
 
 /** Instance metadata the discovery endpoints advertise for the extension's picker. */
 /** Agent sessions with a turn running now (`agent/status`): the `busy` discovery flag and the `turns` standing hint. */
@@ -371,7 +371,41 @@ function mountBridge(
     () => ctx.get('approval' as never) as ApprovalServiceLike | undefined,
     () => ctx.agents as unknown as AgentLookup,
   )
-  ctx.effect(() => installSessionTaint(ctx, taint, { askUser: askTaintedCall }), 'bridge-browser: session taint guard')
+  // Auto approve's reviewer (auto-review.ts), shared by the panel's reviews and tainted shell commands.
+  // In a conversation started in DSH itself the user types in DSH, so every prompt they submitted there
+  // counts as their words; in the bridge's own conversations and in subagents, only panel prompts do.
+  const autoReviewer = new AutoReviewer({
+    fromPanel: (sessionId, rpcId, seq) => panelPrompts.has(sessionId, rpcId, seq),
+    pendingPrompt: (sessionId) => panelPrompts.pending(sessionId),
+    allPromptsCount: (sessionId) => {
+      if (ledger.has(sessionId) || ledger.external(sessionId) !== undefined) return false
+      const agent = ctx.agents.get(sessionId as Parameters<typeof ctx.agents.get>[0]) as { session?: { header?: { parentSession?: unknown } } } | undefined
+      return agent?.session !== undefined && agent.session.header?.parentSession === undefined
+    },
+    llm: () => {
+      const llm = ctx.get('llm' as never) as unknown
+      return isLlmLike(llm) ? llm : undefined
+    },
+    session: (sessionId) => (ctx.agents.get(sessionId as Parameters<typeof ctx.agents.get>[0]) as { session?: unknown } | undefined)?.session,
+  }, { enabled: resolved.autoReview })
+  ctx.effect(() => installSessionTaint(ctx, taint, {
+    askUser: askTaintedCall,
+    // A shell command DSH would already run without asking (the user's preset) goes to the reviewer
+    // first; the user is asked only when it objects, fails or times out.
+    reviewShell: async ({ sessionId, command, signal }) => {
+      const record = await autoReviewer.review(sessionId, {
+        tool: 'bash', verb: 'run-shell', targetKind: 'none', reasons: ['shell'], tainted: true, untrusted: { command },
+      }, signal)
+      ctx.logger.info(`auto approve: shell command in ${sessionId} ${record.decision === 'allow' ? 'run without a card' : 'put to the user'} (${record.code}${record.model === undefined ? '' : `, ${record.model}`}, ${String(record.latencyMs)} ms)`)
+      return { allowed: record.decision === 'allow', reason: record.reason }
+    },
+    // The same current directory the file tools resolve a relative path against.
+    currentDirectory: (agent) => {
+      const service = ctx.get('workingDirectory' as never) as { get?: (session: unknown) => string } | undefined
+      const session = (agent as { session?: unknown } | undefined)?.session
+      return session === undefined || typeof service?.get !== 'function' ? undefined : service.get(session)
+    },
+  }), 'bridge-browser: session taint guard')
   // A turn that ended while the plugin was unloaded never reports idle: start every load from none.
   ctx.effect(() => () => { RUNNING_SESSIONS.clear() }, 'bridge-browser: running turns')
   // DSH 0.1.7+ replaced `agent/session-start` with `agent/created` as the
@@ -528,18 +562,10 @@ function mountBridge(
     ),
     maxApprovalHoldMs: DEFAULT_MAX_APPROVAL_HOLD_MS,
     // The Auto approve reviewer runs here on the Host, with the conversation's own model (auto-review.ts).
-    // Only prompts this bridge forwarded from the panel count as the user's words.
+    // Which prompts count as the user's words: see autoReviewer above.
     onPanelPrompt: (sessionId, requestId, text) => { panelPrompts.record(sessionId, requestId, text) },
     onPanelPromptRejected: (sessionId, requestId) => { panelPrompts.drop(sessionId, requestId) },
-    autoReview: new AutoReviewer({
-      fromPanel: (sessionId, rpcId, seq) => panelPrompts.has(sessionId, rpcId, seq),
-      pendingPrompt: (sessionId) => panelPrompts.pending(sessionId),
-      llm: () => {
-        const llm = ctx.get('llm' as never) as unknown
-        return isLlmLike(llm) ? llm : undefined
-      },
-      session: (sessionId) => (ctx.agents.get(sessionId as Parameters<typeof ctx.agents.get>[0]) as { session?: unknown } | undefined)?.session,
-    }, { enabled: resolved.autoReview }),
+    autoReview: autoReviewer,
     onDisconnect: (connection) => { learning?.disconnected(connection) },
     // Reasons for an extension to stay connected with no side panel open:
     // this install's workflow schedules, and the MCP endpoint (both opt-in).

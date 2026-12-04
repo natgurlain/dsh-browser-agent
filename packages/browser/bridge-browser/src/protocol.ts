@@ -115,7 +115,7 @@ export const BRIDGE_REVIEW_STATUS_METHOD = 'bridge.review.status'
 /** The verbs a reviewed action is described with. */
 export const AUTO_REVIEW_VERBS = [
   'click', 'type', 'select', 'press', 'drag', 'hover', 'navigate', 'open-tab', 'upload', 'download', 'clipboard',
-  'dialog', 'run-program', 'watch', 'fan-out', 'site-request', 'save-file', 'other',
+  'dialog', 'run-program', 'watch', 'fan-out', 'site-request', 'save-file', 'run-shell', 'other',
 ] as const
 
 export type AutoReviewVerb = typeof AUTO_REVIEW_VERBS[number]
@@ -137,10 +137,13 @@ export type AutoReviewVerb = typeof AUTO_REVIEW_VERBS[number]
  * - `url-risk`: the destination address carries a long or high-entropy value.
  * - `page-script`: a developer-tools write on the user's own local page (running
  *   JavaScript in it, changing an element's style or attribute).
+ * - `shell`: a shell command the agent runs on the user's computer after the
+ *   conversation read untrusted page content (the bridge's own review, never
+ *   sent by the extension).
  */
 export const CONSEQUENCE_REASONS = [
   'commit-words', 'high-risk-words', 'submits-form', 'sensitive-field', 'tainted', 'files', 'program', 'standing', 'url-risk',
-  'page-script',
+  'page-script', 'shell',
 ] as const
 
 export type ConsequenceReason = typeof CONSEQUENCE_REASONS[number]
@@ -193,6 +196,8 @@ export interface ReviewAction {
      * style or attribute to set, up to {@link MAX_REVIEW_SCRIPT_CHARS}.
      */
     script?: string
+    /** `shell` only (set by the bridge itself): the full shell command, up to the taint guard's cap. */
+    command?: string
   }
 }
 
@@ -244,9 +249,12 @@ export function parseReviewAction(value: unknown): ReviewAction | undefined {
   if (Object.keys(raw).some((key) => !allowed.has(key))) return undefined
   if (typeof raw.tool !== 'string' || !/^[a-z][a-z_]{1,63}$/u.test(raw.tool)) return undefined
   if (!(AUTO_REVIEW_VERBS as readonly unknown[]).includes(raw.verb)) return undefined
+  // Shell reviews are the bridge's own (session-taint.ts): an extension request never names one.
+  if (raw.verb === 'run-shell') return undefined
   if (typeof raw.targetKind !== 'string' || !/^[a-z]{1,16}$/u.test(raw.targetKind)) return undefined
   if (!Array.isArray(raw.reasons) || raw.reasons.length === 0 || raw.reasons.length > CONSEQUENCE_REASONS.length
     || !raw.reasons.every((reason) => (CONSEQUENCE_REASONS as readonly unknown[]).includes(reason))) return undefined
+  if (raw.reasons.includes('shell')) return undefined
   if (typeof raw.tainted !== 'boolean') return undefined
   const untrusted = raw.untrusted
   if (typeof untrusted !== 'object' || untrusted === null || Array.isArray(untrusted)) return undefined

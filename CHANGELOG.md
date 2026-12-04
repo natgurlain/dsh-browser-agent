@@ -3,6 +3,33 @@
 Each `## vX.Y.Z` section becomes the notes of that GitHub release
 (`scripts/package-release.mjs --notes`), followed by the SHA-256 digests of its assets.
 
+## v0.3.11
+
+Auto approve now works in conversations started in DSH after they read a web page.
+
+- **Shell commands after a page read run without a card under Auto approve.** Once a
+  conversation has read an untrusted page, every `bash` command used to wait for your approval,
+  even with DSH's `auto` preset. Now, when DSH's own preset already allows the command, Auto
+  approve's reviewer checks it first (the conversation's model, seeing your messages and the
+  command, never the page) and it runs at once if the reviewer allows it. You get the card only
+  when the reviewer objects, fails or takes longer than 8 seconds, and the card says why. A
+  command DSH itself would ask about, one asking for a wider sandbox, or one longer than 4000
+  characters is put to you as before.
+- **The reviewer reads what you typed in DSH.** It used to count only messages sent from the
+  browser panel, so in a conversation started in the DSH app it saw none of your words and
+  every review fell back to a card (which timed out when nobody was at the panel, for example
+  "Run page JavaScript … Timed out"). In a conversation started in DSH itself, the prompts you
+  submitted there now count; in the bridge's own conversations and in subagents only panel
+  prompts do, as before.
+- **Edits with a relative path work in a restricted conversation.** A file edit with a path
+  like `src/game.js` was refused with "use an absolute path"; it is now resolved against the
+  same current directory the edit tool uses, and the same limits apply (inside the workspace,
+  never `.git`, `.env`, `node_modules` and the like, no symbolic links).
+- **CI is green again.** The runtime smoke tests expected the old view-only rule for
+  conversations started in DSH (changed on purpose in 0.3.9 and 0.3.10), and the nightly DSH
+  matrix ran a git-only test in a copy without `.git`. The README's bridge-security notes now
+  describe the current rules, and the README has a new layout.
+
 ## v0.3.10
 
 Fixes from the first real session on 0.3.9.
