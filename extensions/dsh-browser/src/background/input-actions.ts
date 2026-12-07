@@ -244,6 +244,19 @@ export async function sendPasteShortcut(client: CdpClient, state: InputState, ag
   await dispatchKey(client, state, { key: 'v', modifiers: [modifier], repeat: 1 })
 }
 
+/** Clients on which focus emulation stays on across calls. */
+const focusEmulationHolds = new WeakSet<CdpClient>()
+
+/** Focus emulation stays on for this client until {@link releaseFocusEmulation}. */
+export function holdFocusEmulation(client: CdpClient): void {
+  focusEmulationHolds.add(client)
+}
+
+/** Input sequences on this client switch focus emulation on and off themselves again. */
+export function releaseFocusEmulation(client: CdpClient): void {
+  focusEmulationHolds.delete(client)
+}
+
 /**
  * Toggle focus emulation around one trusted-input sequence.
  *
@@ -256,6 +269,8 @@ export async function sendPasteShortcut(client: CdpClient, state: InputState, ag
  * @returns whatever `run` returns.
  */
 export async function withFocusEmulation<T>(client: CdpClient, run: () => Promise<T>): Promise<T> {
+  // Already on for longer than this sequence (keep-rendering.ts): switching it off here would stop the page drawing.
+  if (focusEmulationHolds.has(client)) return run()
   await client.send('Emulation.setFocusEmulationEnabled', { enabled: true })
   try {
     return await run()

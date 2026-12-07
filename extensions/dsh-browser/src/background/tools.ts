@@ -61,6 +61,7 @@ import {
 import { parseHttpUrl } from '../security/web-url.ts'
 import { approvalFailure, type ToolAnswer } from './answers.ts'
 import { requestedModifiers, usableInput, type InputRuntime } from './input-actions.ts'
+import type { PageRendering } from './keep-rendering.ts'
 import { readTargetSlots, type TargetStates } from '../shared/target-description.ts'
 
 /** A tool call from the bridge. */
@@ -82,6 +83,8 @@ export interface ToolCall {
   requester?: string
   /** The model's tool-call id (protocol `tool.call.toolCallId`): lets the panel mark that step. */
   toolCallId?: string
+  /** The conversation works without asking in DSH (protocol `tool.call.autoApprove`). */
+  autoApprove?: true
 }
 
 /** The wire answer for one tool call (answers.ts). */
@@ -182,8 +185,12 @@ export interface TabManagementContext {
   controlledTabId?: number
   /** Rebind subsequent tools to one existing tab without activating it. */
   followTab?: (tab: chrome.tabs.Tab) => void | Promise<void>
+  /** Whether another conversation's running turn works on this tab: only one agent acts on a tab at a time. */
+  tabTaken?: (tabId: number) => boolean
   /** Trusted input, when the platform and the user's browser allow it. */
   input?: InputRuntime
+  /** Keeps a page the user cannot see drawing while the agent works on it (keep-rendering.ts). */
+  rendering?: PageRendering
   /** Mark the point after which a state-changing operation cannot be withdrawn. */
   commitAction?: () => void
   /** Restore withdrawability when a content-script action was not delivered. */
@@ -1817,6 +1824,15 @@ async function findTab(tabId: number): Promise<chrome.tabs.Tab | undefined> {
   }
 }
 
+/** Another agent is at work on the tab the call names. */
+function tabTakenAnswer(tabId: number): ToolAnswer {
+  return {
+    ok: false,
+    error: { code: 'action-failed', message: `Another conversation's agent is working in tab ${tabId}. Open your own with browser_open_tab instead.` },
+    pageFree: true,
+  }
+}
+
 async function dispatchTabManagementTool(
   call: ToolCall,
   budget: ContentBudget,
@@ -1877,6 +1893,7 @@ async function dispatchTabManagementTool(
   }
   const before = await findTab(tabId)
   if (before === undefined) return unavailable(`Tab ${tabId} is no longer open. Call browser_list_tabs again.`)
+  if (context.tabTaken?.(tabId) === true) return tabTakenAnswer(tabId)
   if (context.policy !== undefined) {
     // Following a tab hands it to the agent (blocked sites refuse); closing it changes it.
     const origin = originFromUrl(tabUrl(before))
@@ -1889,6 +1906,7 @@ async function dispatchTabManagementTool(
   if (rejected !== undefined) return rejected
   const current = await findTab(tabId)
   if (current === undefined) return unavailable(`Tab ${tabId} closed while approval was pending. Call browser_list_tabs again.`)
+  if (context.tabTaken?.(tabId) === true) return tabTakenAnswer(tabId)
   if (tabUrl(current) !== tabUrl(before)) {
     return unavailable(`Tab ${tabId} navigated while approval was pending. Call browser_list_tabs again before retrying.`)
   }
@@ -2023,16 +2041,33 @@ async function measureImageBytes(data: string, mediaType: string): Promise<{ wid
   }
 }
 
+/** The viewport through the debugger, for a page whose window shows no current picture of it. */
+async function captureThroughDebugger(
+  tabId: number,
+  options: { format: 'png' | 'jpeg'; quality?: number },
+  input: InputRuntime,
+): Promise<string> {
+  const shot = await input.run(tabId, (client) => client.send('Page.captureScreenshot', {
+    format: options.format,
+    ...(options.format === 'jpeg' && options.quality !== undefined ? { quality: options.quality } : {}),
+  })) as { data?: unknown } | undefined
+  if (typeof shot?.data !== 'string' || shot.data === '') throw new Error('the browser returned no image')
+  return `data:image/${options.format};base64,${shot.data}`
+}
+
 /**
  * Capture the controlled tab's viewport. `captureVisibleTab` photographs the
- * active tab of the window, so a controlled-but-inactive tab is a hard error
- * rather than a silent capture of the wrong page.
+ * active tab of the window, so it serves only a tab the user can see. A
+ * background tab, a minimized window and one covered by another app (its last
+ * frame cannot be read back) are captured through the debugger, where the
+ * browser has one.
  */
 async function dispatchScreenshot(
   tab: Pick<chrome.tabs.Tab, 'id' | 'url'> & { active?: boolean; windowId?: number },
   call: ToolCall,
   signal?: AbortSignal,
   targetStillAllowed?: () => boolean,
+  hidden: Pick<TabManagementContext, 'input' | 'rendering'> = {},
 ): Promise<ToolAnswer> {
   if (isCancelled(call, signal)) return cancelled()
   if (targetStillAllowed?.() === false) return targetChanged()
@@ -2048,7 +2083,10 @@ async function dispatchScreenshot(
   }
   if (isCancelled(call, signal)) return cancelled()
   if (targetStillAllowed?.() === false) return targetChanged()
-  if (active !== true) {
+  const input = usableInput(hidden.input) ? hidden.input : undefined
+  // Drawing only because the agent keeps it so: the window holds no current picture of the page.
+  let throughDebugger = input !== undefined && (active !== true || hidden.rendering?.holds(tab.id!) === true)
+  if (active !== true && !throughDebugger) {
     return unavailable('The controlled tab is not the active tab of its window, so its viewport cannot be captured. Activate the tab first, then retry.')
   }
   if (windowId === undefined) {
@@ -2065,7 +2103,8 @@ async function dispatchScreenshot(
   if (typeof windowsApi?.get === 'function') {
     try {
       const win = await windowsApi.get(windowId)
-      if (win.state === 'minimized') {
+      if (win.state === 'minimized' && input !== undefined) throughDebugger = true
+      else if (win.state === 'minimized') {
         return unavailable('The browser window is minimized, so its viewport cannot be captured. Do not retry: ask the user to restore the browser window.')
       }
     } catch {
@@ -2074,10 +2113,16 @@ async function dispatchScreenshot(
   }
   let dataUrl: string
   try {
-    dataUrl = await chrome.tabs.captureVisibleTab(windowId, {
-      format: options.format,
-      ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
-    })
+    dataUrl = throughDebugger && input !== undefined
+      ? await captureThroughDebugger(tab.id!, options, input)
+      : await chrome.tabs.captureVisibleTab(windowId, {
+          format: options.format,
+          ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
+        }).catch((error: unknown) => {
+          // "image readback failed": the window was covered since the page was last looked at.
+          if (input === undefined) throw error
+          return captureThroughDebugger(tab.id!, options, input)
+        })
   } catch (error: unknown) {
     const detail = error instanceof Error ? error.message : String(error)
     return unavailable(`The screenshot could not be captured: ${detail}`)
@@ -2273,11 +2318,17 @@ export async function dispatchToolCall(
     return await dispatchTabNativeTool(tab.id, tab.url, tab.title, tab.windowId, call, effectiveBudget, signal, targetStillAllowed, tabManagement.commitAction)
       ?? unavailable('The current page DOM is protected by the browser.')
   }
+  if (tabManagement.rendering !== undefined) {
+    const active = 'active' in tab && typeof tab.active === 'boolean' ? { active: tab.active } : {}
+    await tabManagement.rendering.ensure({ id: tab.id, ...active }, call.name)
+    if (isCancelled(call, signal)) return cancelled()
+    if (targetStillAllowed?.() === false) return targetChanged()
+  }
   if (call.name === 'browser_screenshot') {
     const overlay = tabManagement.overlay
     return overlay === undefined
-      ? await dispatchScreenshot(tab, call, signal, targetStillAllowed)
-      : await overlay.hiddenDuring(tab.id, () => dispatchScreenshot(tab, call, signal, targetStillAllowed))
+      ? await dispatchScreenshot(tab, call, signal, targetStillAllowed, tabManagement)
+      : await overlay.hiddenDuring(tab.id, () => dispatchScreenshot(tab, call, signal, targetStillAllowed, tabManagement))
   }
   if (tabManagement.overlay !== undefined) {
     const frame = executionFrames.find((candidate) => candidate.frameId === requestedFrame(call.args))

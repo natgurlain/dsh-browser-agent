@@ -23,7 +23,8 @@ import {
 
 /** Feature that holds an attachment. */
 /** `commit-gate` is strict mode's Fetch interception (commit-gate.ts). */
-export type DebuggerOwner = 'devtools' | 'input' | 'commit-gate'
+/** `render` keeps a page the user cannot see drawing (keep-rendering.ts). */
+export type DebuggerOwner = 'devtools' | 'input' | 'commit-gate' | 'render'
 
 /** One feature's hold on a tab's debugger. */
 export interface DebuggerLease {

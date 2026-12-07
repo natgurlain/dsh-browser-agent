@@ -75,6 +75,8 @@ export class AutoApproveRegistry {
   private loaded = false
   private readonly reviews = new Map<string, Set<AbortController>>()
   private readonly approvals = new Map<string, number[]>()
+  /** Conversations whose DSH permission preset works without asking, as of their latest call. */
+  private readonly host = new Set<string>()
   readonly ready: Promise<void>
 
   constructor(
@@ -136,7 +138,23 @@ export class AutoApproveRegistry {
     if (sessionId === undefined || sessionId === '') return false
     const choice = this.choices.get(sessionId)
     if (choice !== undefined) return choice
-    return this.loaded && startOn
+    return this.loaded && (startOn || this.host.has(sessionId))
+  }
+
+  /**
+   * What DSH's own permission preset of this conversation says, read on every
+   * call: without asking (`on`), or not. The user's choice in the panel wins.
+   */
+  noteHost(sessionId: string, on: boolean): void {
+    if (this.host.has(sessionId) === on) return
+    if (on) this.host.add(sessionId)
+    else {
+      this.host.delete(sessionId)
+      // The user took the permission back in DSH: a review under it no longer counts.
+      if (this.choices.get(sessionId) !== true) this.abortReviews(sessionId)
+    }
+    while (this.host.size > AUTO_APPROVE_KEPT) this.host.delete(this.host.values().next().value!)
+    this.changed()
   }
 
   /** The user prompted this conversation from the side panel: the Setting applies to it. */
@@ -151,9 +169,9 @@ export class AutoApproveRegistry {
     return [...this.panel]
   }
 
-  /** Every explicit choice, for the panel. */
+  /** Where each conversation stands, for the panel: its explicit choice, else what DSH's preset says. */
   views(): Record<string, boolean> {
-    return Object.fromEntries(this.choices)
+    return { ...Object.fromEntries([...this.host].map((id) => [id, true])), ...Object.fromEntries(this.choices) }
   }
 
   /** The user switched Auto on or off for one conversation. Off aborts its reviews in flight (their cards show). */
@@ -167,6 +185,7 @@ export class AutoApproveRegistry {
   /** The conversation was deleted: its choice goes with it. */
   forget(sessionId: string): void {
     this.abortReviews(sessionId)
+    this.host.delete(sessionId)
     if (this.choices.delete(sessionId)) this.persist()
     if (this.panel.delete(sessionId)) this.persistPanel()
     this.approvals.delete(sessionId)

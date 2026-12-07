@@ -138,17 +138,18 @@ function renderDetail(detail: ApprovalDetail): string | undefined {
  * may only be answered in the browser: it needs a browser permission prompt
  * (a user gesture), carries masked text, or is too large to show whole.
  */
-export function hostApprovalReason(request: ApprovalRequest): string | undefined {
+export function hostApprovalReason(request: ApprovalRequest, ownBrowser = false): string | undefined {
   if (request.permission !== undefined) return undefined
   // Site policy / taint / strict-mode cards are decided in the browser only:
   // the Host-side answerer sits in the agent's own harness, which is exactly
-  // what a tainted session must not be able to approve through.
-  if (request.forced === true) return undefined
+  // what a tainted session must not be able to approve through. The agent's own
+  // browser has no panel: there DSH's approval card is the user's only one.
+  if (request.forced === true && !ownBrowser) return undefined
   // A program series ("do the remaining N") is the user's own request from the
   // panel, and only the panel can show its rows.
   if (request.browserOnly === true) return undefined
   const sections: string[] = [
-    `Browser ${request.kind === 'read' ? 'page read' : 'action'} awaiting approval (dsh-browser-agent; the side panel is closed).`,
+    `Browser ${request.kind === 'read' ? 'page read' : 'action'} awaiting approval (dsh-browser-agent; ${ownBrowser ? 'the agent\'s own browser' : 'the side panel is closed'}).`,
     `Tool: ${request.action}`,
     `Summary: ${request.summary}`,
   ]

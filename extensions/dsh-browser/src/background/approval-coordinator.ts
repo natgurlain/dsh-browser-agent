@@ -57,6 +57,8 @@ export class ApprovalCoordinator {
     private readonly timeoutMs = APPROVAL_TIMEOUT_MS,
     private readonly backgroundTimeoutMs: () => number = () => BACKGROUND_APPROVAL_TIMEOUT_MS,
     private readonly now: () => number = Date.now,
+    /** The agent's own browser: no panel exists, so DSH answers policy-forced cards too. */
+    private readonly hostDecidesForced = false,
   ) {}
 
   request(
@@ -112,9 +114,14 @@ export class ApprovalCoordinator {
     if (decision !== 'allow-once' && decision !== 'deny') return false
     // A policy-forced card (site policy, taint, strict mode) is never allowed
     // from outside the browser; denying it stays possible.
-    if (decision === 'allow-once' && pending.request.forced === true) return false
+    if (decision === 'allow-once' && pending.request.forced === true && !this.hostDecidesForced) return false
     this.settle(id, { status: 'decision', decision })
     return true
+  }
+
+  /** Nobody can answer this request (the agent's own browser, when DSH cannot ask either): end it now. */
+  unanswerable(id: string): void {
+    this.settle(id, { status: 'unavailable' })
   }
 
   /**

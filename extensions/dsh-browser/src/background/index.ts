@@ -115,6 +115,8 @@ import {
   type ToolCall,
 } from './tools.ts'
 import { createDebuggerBroker } from './debugger-broker.ts'
+import { KeepRendering } from './keep-rendering.ts'
+import { needsNoCard, ownBrowserConfig, ownBrowserSettings } from './own-browser.ts'
 import { HOLD_EXPIRED_MESSAGE, PauseGate, type PauseRequest } from './pause-gate.ts'
 import { capturePauseBaseline, prepareResume, type PauseBaseline, type ResumeFlowDeps } from './resume-flow.ts'
 import { AgentOverlayController } from './agent-overlay.ts'
@@ -602,6 +604,9 @@ const standingRetry = new StandingBackoff()
 let bridgeStartRevision = 0
 const interactionResponses = new InteractionResponseRouter()
 const transientEvents = new TransientEventCache()
+/** Set in the Chromium the DSH plugin started for a conversation (own-browser.ts); undefined in the user's browser. */
+const ownBrowser = ownBrowserConfig(chrome.runtime.getManifest?.())
+
 const tabAffinity = new TabAffinityController()
 const focusedWindow = new FocusedWindowTracker()
 const selections = new SelectionTracker()
@@ -616,7 +621,10 @@ const devToolsCapability = devToolsSupported()
 const debuggerBroker = createDebuggerBroker({
   onStateChange: () => { broadcastDevToolsState() },
   onCdpEvent: (tabId, method, params) => { dialogs.onCdpEvent(tabId, method, params) },
-  onDetached: (tabId) => { dialogs.onDetached(tabId) },
+  onDetached: (tabId) => {
+    dialogs.onDetached(tabId)
+    keepRendering.detached(tabId)
+  },
 })
 {
   // Every debugger attachment (trusted input, dialogs, developer tools) stops
@@ -801,6 +809,18 @@ const dialogs = new DialogController({
         await lease.release()
       }
     },
+  },
+})
+
+/** Keeps a page drawing while the agent works on it and the user cannot see it. */
+const keepRendering = new KeepRendering({
+  supported: devToolsCapability,
+  acquire: (tabId) => debuggerBroker.acquire(tabId, 'render'),
+  visibility: async (tabId) => {
+    const read = chrome.scripting.executeScript({ target: { tabId }, injectImmediately: true, func: () => document.visibilityState })
+    // A page stuck behind a dialog or still starting answers late; the call must not wait for it.
+    const top = await Promise.race([read, new Promise<undefined>((resolve) => { setTimeout(resolve, 1_000) })])
+    return top?.[0]?.result
   },
 })
 
@@ -1136,7 +1156,8 @@ function normalizeUserSettings(candidate: Settings): Settings {
 
 /** User settings with enterprise overrides applied (managed values win). */
 function normalizeSettings(candidate: Settings): Settings {
-  return applyManagedOverrides(normalizeUserSettings(candidate), policyRuntime.managed)
+  const normalized = applyManagedOverrides(normalizeUserSettings(candidate), policyRuntime.managed)
+  return ownBrowser === undefined ? normalized : ownBrowserSettings(normalized, ownBrowser)
 }
 
 /**
@@ -1868,7 +1889,7 @@ const approvals = new ApprovalCoordinator({
     runtimeKeeper.update()
   },
   background: onBackgroundApproval,
-}, APPROVAL_TIMEOUT_MS, backgroundApprovalTimeoutMs)
+}, APPROVAL_TIMEOUT_MS, backgroundApprovalTimeoutMs, Date.now, ownBrowser !== undefined)
 
 /**
  * An approval with no side panel: hold its tool call on the bridge for the
@@ -1881,16 +1902,24 @@ function onBackgroundApproval(approval: BackgroundApproval): void {
   runtimeKeeper.update()
   const { request, toolCallId } = approval
   const client = rpc
+  // No panel ever opens in the agent's own browser: what DSH cannot put to the user ends at once.
+  const nobody = (): void => { if (ownBrowser !== undefined) approvals.unanswerable(request.id) }
   if (toolCallId === undefined || client === null || bridge?.connected !== true
-    || caps?.hostApprovals !== HOST_APPROVALS_CAPS_VERSION) return
+    || caps?.hostApprovals !== HOST_APPROVALS_CAPS_VERSION) {
+    nobody()
+    return
+  }
   const holdMs = approval.deadline - Date.now() + APPROVAL_HOLD_MARGIN_MS
   void client.request(BRIDGE_TOOL_HOLD_METHOD, { toolCallId, holdMs }).then((result) => {
     const expiresAt = (result as { expiresAt?: unknown } | null)?.expiresAt
     if (typeof expiresAt === 'number') activeToolCalls.get(toolCallId)?.extendExpiry?.(expiresAt)
   }).catch(() => {})
   if (forwardedApprovals.has(request.id)) return
-  const reason = hostApprovalReason(request)
-  if (reason === undefined) return
+  const reason = hostApprovalReason(request, ownBrowser !== undefined)
+  if (reason === undefined) {
+    nobody()
+    return
+  }
   forwardedApprovals.set(request.id, toolCallId)
   void client.request(BRIDGE_APPROVAL_ASK_METHOD, {
     toolCallId,
@@ -1902,9 +1931,12 @@ function onBackgroundApproval(approval: BackgroundApproval): void {
     // dsh has answered: nothing is left there to withdraw.
     if (forwardedApprovals.get(request.id) === toolCallId) forwardedApprovals.delete(request.id)
     if (answer?.approvalId !== request.id) return
-    if (answer.decision !== 'allow-once' && answer.decision !== 'deny') return
+    if (answer.decision !== 'allow-once' && answer.decision !== 'deny') {
+      nobody()
+      return
+    }
     approvals.respondRemote(request.id, typeof answer.binding === 'string' ? answer.binding : undefined, answer.decision)
-  }).catch(() => {}).finally(() => {
+  }).catch(nobody).finally(() => {
     if (forwardedApprovals.get(request.id) === toolCallId) forwardedApprovals.delete(request.id)
   })
 }
@@ -1915,7 +1947,8 @@ const runtimeLease = new RuntimeLease({
   panels: () => panelPorts.size,
   toolCalls: () => activeToolCalls.size,
   approvals: () => approvals.size,
-  standing: () => standingCount(standingSummary()),
+  // The agent's own browser exists only for the bridge that started it.
+  standing: () => ownBrowser !== undefined ? 1 : standingCount(standingSummary()),
 })
 
 // ---- Standing work (standing-work.ts) ----
@@ -2170,7 +2203,9 @@ const runtimeRestored = (async () => {
 })()
 
 let clientIdentity: BridgeClientIdentity | undefined
-const clientIdentityReady = loadClientIdentity(chrome.storage.local, EXT_TARGET)
+const clientIdentityReady = (ownBrowser === undefined
+  ? loadClientIdentity(chrome.storage.local, EXT_TARGET)
+  : Promise.resolve<BridgeClientIdentity>({ id: ownBrowser.clientId, browser: EXT_TARGET }))
   .then((identity) => { clientIdentity = identity })
   .catch(() => {})
 
@@ -2663,6 +2698,8 @@ async function authorizeToolCall(
     ),
   })
   if (gate !== 'prompt') return gate
+  // The agent's own browser, on its own tabs or a page its own machine serves: nothing of the user's is at stake.
+  if (ownBrowser !== undefined && options.autoOptOut !== true && needsNoCard(prompt)) return 'approved'
   // Auto approve: an ordinary action runs now; a consequential one after its reviewer allows it.
   const auto = await autoApproveCard(prompt, options, signal)
   if (signal.aborted) return 'cancelled'
@@ -2981,6 +3018,13 @@ chrome.runtime.onMessage.addListener((message: unknown, sender) => {
  * site policy, cards and the commit gate, then the dispatch path for its tool;
  * the answer (or a cancel / internal error) goes back as tool.result.
  */
+/** Whether another conversation's running turn works on this tab (a fleet's tabs are its parent's too). */
+function tabTakenByAnother(tabId: number, sessionId: string | undefined): boolean {
+  const acting = new Set(actingTurns.sessions())
+  return tabAffinity.sessionIdsForTab(tabId).some((other) => other !== sessionId && acting.has(other)
+    && fleets.approvalSession(other) !== sessionId && fleets.approvalSession(sessionId) !== other)
+}
+
 function routeToolCall(call: ToolCall): void {
   if (bridge === null) return
   activeToolCalls.get(call.id)?.controller.abort()
@@ -2998,7 +3042,10 @@ function routeToolCall(call: ToolCall): void {
   }
   activeToolCalls.set(call.id, activeCall)
   unsettledToolCalls.add(activeCall)
-  if (call.sessionId !== undefined) noteRuntimeSession(call.sessionId)
+  if (call.sessionId !== undefined) {
+    noteRuntimeSession(call.sessionId)
+    if (!isExternalSessionId(call.sessionId)) autoApprovals.noteHost(call.sessionId, call.autoApprove === true)
+  }
   externalRequesters.note(call)
   runtimeLease.touch()
   runtimeKeeper.update()
@@ -3090,6 +3137,7 @@ function routeToolCall(call: ToolCall): void {
         unrestrictedAccess,
         ...(controlledTabId === undefined ? {} : { controlledTabId }),
         followTab: (tab) => followModelSelectedTab(tab, call.sessionId),
+        tabTaken: (tabId) => tabTakenByAnother(tabId, call.sessionId),
         input: inputRuntime,
         dialogs,
         commitAction,
@@ -3198,7 +3246,7 @@ function routeToolCall(call: ToolCall): void {
           (endSeriesOnTab(target), noteCallTarget(activeCall, target, policyRuntime.strictFor(call.sessionId, target.url))),
           () => target.id !== undefined && tabAffinity.allowsTarget(target.id, call.sessionId),
           {
-            unrestrictedAccess, input: inputRuntime, dialogs, commitAction, rollbackActionCommit, policy: learning.wrapPolicy(call, target, policy), overlay: agentOverlay,
+            unrestrictedAccess, input: inputRuntime, rendering: keepRendering, dialogs, commitAction, rollbackActionCommit, policy: learning.wrapPolicy(call, target, policy), overlay: agentOverlay,
             onStepLabel: (label) => { stepLabels.note(call.id, label) },
             // A "do the remaining N" step acts only on an element that still looks as its card showed it, on the page the card was approved on.
             ...(programCover?.target === undefined ? {} : { expect: { target: programCover.target, ...(programCover.page === undefined ? {} : { page: programCover.page }) } }),

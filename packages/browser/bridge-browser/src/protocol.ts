@@ -1052,6 +1052,9 @@ export interface BridgeClientIdentity {
   profile?: string
 }
 
+/** Client ids of the agents' own browsers start with this (own-browser.ts); an install of the user's never does. */
+export const OWN_BROWSER_CLIENT_PREFIX = 'own-'
+
 /** Whether a value is a well-formed {@link BridgeClientIdentity}. */
 export function isBridgeClientIdentity(value: unknown): value is BridgeClientIdentity {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
@@ -1173,6 +1176,13 @@ export type ServerFrame =
      * panel mark that step (e.g. "Reviewing…"). Older extensions ignore it.
      */
     toolCallId?: string
+    /**
+     * The conversation's DSH permission preset lets it work without asking
+     * (Auto review or full access): Auto approve is on for it in the browser
+     * too, unless the user switched it off there (dsh-permissions.ts). Sent on
+     * every such call; a call without it ends that. Older extensions ignore it.
+     */
+    autoApprove?: true
   }
   /** Withdraw a tool call that timed out or whose caller was cancelled. */
   | { t: 'tool.cancel'; id: string }
@@ -1342,6 +1352,7 @@ export function parseBridgeFrame(text: string): BridgeFrame | undefined {
             ...(isProgramStepRef(frame.program) ? { program: frame.program } : {}),
             ...(typeof frame.requester === 'string' && isRequesterLabel(frame.requester) ? { requester: frame.requester } : {}),
             ...(typeof frame.toolCallId === 'string' && frame.toolCallId !== '' && frame.toolCallId.length <= 256 ? { toolCallId: frame.toolCallId } : {}),
+            ...(frame.autoApprove === true ? { autoApprove: true as const } : {}),
           }
         : undefined
     case 'tool.cancel':

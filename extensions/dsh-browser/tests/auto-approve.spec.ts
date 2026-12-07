@@ -336,6 +336,23 @@ describe('the registry', () => {
     expect(registry.isOn('desktop-session', true)).toBe(false)
   })
 
+  it('follows DSH\'s own preset for the conversation; an explicit choice in the panel wins', async () => {
+    const registry = new AutoApproveRegistry(store(), Date.now, () => {}, panelStore())
+    await registry.ready
+    registry.noteHost('desktop-session', true)
+    expect(registry.isOn('desktop-session', false)).toBe(true)
+    expect(registry.isOn('another', false)).toBe(false)
+    // Back to asking in DSH: a review under way is void.
+    const review = new AbortController()
+    registry.track('desktop-session', review)
+    registry.noteHost('desktop-session', false)
+    expect(registry.isOn('desktop-session', false)).toBe(false)
+    expect(review.signal.aborted).toBe(true)
+    registry.set('desktop-session', false)
+    registry.noteHost('desktop-session', true)
+    expect(registry.isOn('desktop-session', false)).toBe(false)
+  })
+
   it('before the stored choices load, a stored "off" never reads as the Setting\'s "on" (L1)', async () => {
     let release!: (value: unknown) => void
     const registry = new AutoApproveRegistry({ read: () => new Promise((resolve) => { release = resolve }), write: async () => {} }, Date.now, () => {}, panelStore(['conv-x', 'conv-y']))

@@ -9,6 +9,8 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process'
+import { cpSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -49,5 +51,11 @@ if (watch) {
       shell: process.platform === 'win32',
     })
     if (result.status !== 0) process.exit(result.status ?? 1)
+  }
+  // The plugin carries the Chrome build: it loads it into the agents' own browsers (bridge own-browser.ts).
+  if (process.env.EXT_TARGET !== 'firefox' && process.env.EXT_STORE !== '1') {
+    const packaged = fileURLToPath(new URL('../../../packages/browser/bridge-browser/extension', import.meta.url))
+    rmSync(packaged, { recursive: true, force: true })
+    cpSync(join(root, 'dist'), packaged, { recursive: true, filter: (path) => !/(?:bridge-token|install-info\.json|\.map)$/u.test(path) })
   }
 }

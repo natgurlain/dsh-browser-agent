@@ -69,6 +69,7 @@
     "lib/client.js",
     "lib/browser-preset.js",
     "lib/types/**/*.d.ts",
+    "extension",
     "cordis.patch.yml",
     "src",
     "skills",

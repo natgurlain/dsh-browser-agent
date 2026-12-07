@@ -101,6 +101,7 @@ describe('config', () => {
       devLoop: { enabled: false, allowedOrigins: [], trustLoopback: true },
       honorTaintExemptions: true,
       autoReview: true,
+      ownBrowser: { enabled: true, executable: '', max: 6, idleMinutes: 15 },
     })
   })
 
@@ -142,6 +143,7 @@ describe('config', () => {
       devLoop: { enabled: false, allowedOrigins: [], trustLoopback: true },
       honorTaintExemptions: true,
       autoReview: true,
+      ownBrowser: { enabled: true, executable: '', max: 6, idleMinutes: 15 },
     })
   })
 

@@ -79,6 +79,37 @@ describe('browser_screenshot dispatch', () => {
     expect(captureVisibleTab).not.toHaveBeenCalled()
   })
 
+  describe('a page the user cannot see', () => {
+    const debuggerCapture = () => {
+      const send = vi.fn(async () => ({ data: PNG_PIXEL }))
+      const input = { supported: true, run: async <T>(_tabId: number, operation: (client: { send: typeof send }) => Promise<T>) => operation({ send }) }
+      return { send, input: input as never }
+    }
+
+    it.each([
+      ['a background tab', { active: false }, undefined, false],
+      ['a minimized window', { active: true }, { focused: false, state: 'minimized' }, false],
+      ['a covered window the agent keeps drawing', { active: true }, { focused: false, state: 'normal' }, true],
+    ])('%s is captured through the debugger', async (_name, tab, windowState, holds) => {
+      const { captureVisibleTab } = stubChrome(tab, undefined, windowState)
+      const { send, input } = debuggerCapture()
+      const rendering = { ensure: vi.fn(async () => undefined), holds: () => holds }
+      const answer = await dispatchToolCall(call({ format: 'jpeg', quality: 60 }), 'auto', undefined, approve, undefined, undefined, undefined, { unrestrictedAccess: false, input, rendering })
+      expect(answer.ok).toBe(true)
+      expect(rendering.ensure).toHaveBeenCalled()
+      expect(send).toHaveBeenCalledWith('Page.captureScreenshot', { format: 'jpeg', quality: 60 })
+      expect(captureVisibleTab).not.toHaveBeenCalled()
+    })
+
+    it('falls back to the debugger when the window cannot be read back', async () => {
+      stubChrome({ active: true }, () => { throw new Error('Failed to capture tab: image readback failed') })
+      const { send, input } = debuggerCapture()
+      const answer = await dispatchToolCall(call(), 'auto', undefined, approve, undefined, undefined, undefined, { unrestrictedAccess: false, input })
+      expect(answer.ok).toBe(true)
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('passes format and quality through to captureVisibleTab', async () => {
     const { captureVisibleTab } = stubChrome({ active: true })
     await dispatchToolCall(call({ format: 'jpeg', quality: 60 }), 'auto', undefined, approve)

@@ -106,6 +106,7 @@ import {
   HELLO_TIMEOUT_MS,
   PINNED_CHROME_EXTENSION_ID,
   BridgeFrameChannel,
+  OWN_BROWSER_CLIENT_PREFIX,
   bridgeEndpointMatches,
   bridgeProof,
   canonicalBridgeHost,
@@ -129,6 +130,7 @@ import type { BridgeAuditObserver } from './audit-log.ts'
 import { reviewAnswer, type ReviewRecord } from './auto-review.ts'
 import { handleAuditRpc } from './audit-rpc.ts'
 import { verifyToken } from './token.ts'
+import { CHOOSING_TOOLS } from './browser-choice.ts'
 import {
   createPairingShare,
   derivePairingKeys,
@@ -262,6 +264,53 @@ export class BridgeToolError extends Error {
     super(message)
     this.name = 'BridgeToolError'
   }
+}
+
+/** How the extension answered one call, with what it vouches for (session-taint.ts). */
+export interface ToolAnswerFrame {
+  ok: boolean
+  result?: unknown
+  error?: { code: ToolErrorCode; message: string }
+  taintExempt?: boolean
+  taintExemptLocal?: boolean
+  pageFree?: boolean
+}
+
+/**
+ * A call this bridge serves for an agent on another machine (browser-relay.ts):
+ * everything the bridge would ask its own host about the conversation is
+ * asked there instead.
+ */
+export interface RemoteCaller {
+  /** The machine, for approval cards. */
+  from: string
+  tainted: boolean
+  inheritedExemptReads: boolean
+  autoApprove: boolean
+  requestApproval: (request: HostApprovalRequest) => Promise<HostApprovalOutcome>
+  review: (action: ReviewAction, signal: AbortSignal) => Promise<ReviewRecord>
+}
+
+/** One call on its way out: which browser takes it. */
+export type CallRoute =
+  /** A browser of the user's that is connected to this bridge. */
+  | { to: 'user'; args: Record<string, unknown> }
+  /** The agent's own browser, by its client id; `done` runs when the call is over, `note` is told to the agent once. */
+  | { to: 'own'; args: Record<string, unknown>; clientId: string; done: () => void; note?: string }
+  /** The user's browser on the computer that reached this host. */
+  | { to: 'relay'; args: Record<string, unknown>; send: (call: RelayedCall, signal: AbortSignal) => Promise<ToolAnswerFrame> }
+
+/** What {@link CallRoute}'s `send` gets. */
+export interface RelayedCall {
+  name: string
+  args: Record<string, unknown>
+  sessionId: string
+  callId: string | undefined
+  timeoutMs: number
+  program: ProgramStepRef | undefined
+  tainted: boolean
+  inheritedExemptReads: boolean
+  autoApprove: boolean
 }
 
 /** Dependencies the bridge needs from the host. */
@@ -411,6 +460,23 @@ export interface BridgeServerDeps {
    * running, the time an idle extension's probe needs to reconnect.
    */
   awaitConnectionMs?: () => number
+  /**
+   * Choose the browser of one conversation's call (browser-choice.ts). May
+   * start one. A rejection's message goes to the agent. Absent: the user's.
+   */
+  routeCall?: (call: {
+    name: string
+    args: Record<string, unknown>
+    sessionId: string
+    /** The session is bound to a browser of the user's. */
+    boundToUser: boolean
+    /** A browser of the user's is connected. */
+    userConnected: boolean
+  }) => Promise<CallRoute>
+  /** Whether the user set this conversation to work without asking in DSH (dsh-permissions.ts). */
+  autoApprove?: (sessionId: string) => boolean
+  /** Whether browsers of the agents' own are available, so their tools exist before one is connected. */
+  ownBrowsers?: () => boolean
 }
 
 /** What the server needs from the Host's reviewer (auto-review.ts `AutoReviewer`). */
@@ -451,6 +517,10 @@ interface PendingTool {
    * run's own `browser_run` approval call only). Read once by its review.
    */
   panelAction?: PanelUserRequest
+  /** Set when the call serves an agent on another machine. */
+  caller?: RemoteCaller
+  /** Told the extension's whole answer (a relayed call passes it on). */
+  onAnswer?: (frame: ToolAnswerFrame) => void
 }
 
 /** A socket that passed authentication and owns its client identity's slot. */
@@ -634,13 +704,139 @@ export class BridgeServer {
     requester?: string,
     panelAction?: PanelUserRequest,
   ): Promise<unknown> {
+    const route = this.deps.routeCall
+    if (route === undefined || sessionId === undefined || isExternalSessionId(sessionId) || signal.aborted) {
+      // Other harnesses' clients always act in the user's browser.
+      if (args.browser !== undefined && CHOOSING_TOOLS.has(name)) {
+        const { browser: _browser, ...rest } = args
+        args = rest
+      }
+      return this.requestUserBrowser(name, args, signal, timeoutMs, sessionId, callId, program, requester, panelAction)
+    }
+    return this.requestRouted(route, name, args, signal, timeoutMs, sessionId, callId, program, requester, panelAction)
+  }
+
+  /** A conversation's call: to its own browser, the user's, or the user's on another computer. */
+  private async requestRouted(
+    route: NonNullable<BridgeServerDeps['routeCall']>,
+    name: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+    timeoutMs: number,
+    sessionId: string,
+    callId?: string,
+    program?: ProgramStepRef,
+    requester?: string,
+    panelAction?: PanelUserRequest,
+  ): Promise<unknown> {
+    const undelivered = (error: BridgeToolError): never => {
+      if (callId !== undefined) this.noteLineage(lineage => { lineage.noteUndelivered?.(sessionId, callId) })
+      throw error
+    }
+    let chosen: CallRoute
+    try {
+      chosen = await route({ name, args, sessionId, boundToUser: this.affinityOf(sessionId) !== undefined, userConnected: this.userConnections() > 0 })
+    } catch (error) {
+      return undelivered(new BridgeToolError('bridge-closed', errorMessage(error)))
+    }
+    if (chosen.to === 'user') return this.requestUserBrowser(name, chosen.args, signal, timeoutMs, sessionId, callId, program, requester, panelAction)
+    if (chosen.to === 'own') {
+      try {
+        const result = await this.requestToolNow(name, chosen.args, signal, timeoutMs, sessionId, callId, program, requester, panelAction, { clientId: chosen.clientId })
+        return chosen.note === undefined ? result : withNote(result, chosen.note)
+      } finally {
+        chosen.done()
+      }
+    }
+    if (signal.aborted) return undelivered(new BridgeToolError('bridge-closed', 'tool call cancelled before dispatch'))
+    if (callId !== undefined) this.noteLineage(lineage => { lineage.expectResult?.(sessionId, callId) })
+    let answer: ToolAnswerFrame
+    try {
+      answer = await chosen.send({
+        name, args: chosen.args, sessionId, callId, timeoutMs, program,
+        tainted: this.sessionTainted(sessionId),
+        inheritedExemptReads: this.inheritsExemptReads(sessionId),
+        autoApprove: this.worksWithoutAsking(sessionId),
+      }, signal)
+    } catch (error) {
+      // The connection to the other computer failed or the caller gave up: fixed text, no page.
+      if (callId !== undefined) this.noteLineage(lineage => { lineage.noteBridgeSettled?.(sessionId, callId) })
+      throw new BridgeToolError('bridge-closed', errorMessage(error))
+    }
+    if (callId !== undefined) {
+      // "The user's own local page" is local to that computer, not to this agent: it vouches for nothing here.
+      this.noteLineage(lineage => { lineage.noteResult?.(sessionId, callId, answer.taintExempt === true && answer.taintExemptLocal !== true, false, answer.pageFree === true) })
+    }
+    if (answer.ok) return answer.result
+    throw new BridgeToolError(answer.error?.code ?? 'action-failed', answer.error?.message || 'browser action failed')
+  }
+
+  /**
+   * Serve one call for an agent on another machine in the user's browser here.
+   * @returns the extension's answer; failures of this bridge are answered as page-free errors.
+   */
+  async requestToolFor(caller: RemoteCaller, call: Pick<RelayedCall, 'name' | 'args' | 'sessionId' | 'callId' | 'timeoutMs' | 'program'>, signal: AbortSignal): Promise<ToolAnswerFrame> {
+    let answer: ToolAnswerFrame | undefined
+    try {
+      await this.requestUserBrowser(call.name, call.args, signal, call.timeoutMs, call.sessionId, call.callId, call.program, undefined, undefined, {
+        caller, onAnswer: (frame) => { answer = frame },
+      })
+    } catch (error) {
+      if (answer === undefined) {
+        return { ok: false, pageFree: true, error: { code: error instanceof BridgeToolError ? error.code : 'action-failed', message: errorMessage(error) } }
+      }
+    }
+    return answer ?? { ok: false, pageFree: true, error: { code: 'bridge-closed', message: 'the browser did not answer' } }
+  }
+
+  private requestUserBrowser(
+    name: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+    timeoutMs: number,
+    sessionId?: string,
+    callId?: string,
+    program?: ProgramStepRef,
+    requester?: string,
+    panelAction?: PanelUserRequest,
+    target: CallTarget = {},
+  ): Promise<unknown> {
     // No browser yet, but the Host is busy: an idle extension reconnects within its probe period.
-    const waitMs = this.connections.size === 0 && !signal.aborted ? this.deps.awaitConnectionMs?.() ?? 0 : 0
+    const waitMs = this.userConnections() === 0 && !signal.aborted ? this.deps.awaitConnectionMs?.() ?? 0 : 0
     if (waitMs > 0) {
       return this.whenConnected(waitMs, signal)
-        .then(() => this.requestToolNow(name, args, signal, timeoutMs, sessionId, callId, program, requester, panelAction))
+        .then(() => this.requestToolNow(name, args, signal, timeoutMs, sessionId, callId, program, requester, panelAction, target))
     }
-    return this.requestToolNow(name, args, signal, timeoutMs, sessionId, callId, program, requester, panelAction)
+    return this.requestToolNow(name, args, signal, timeoutMs, sessionId, callId, program, requester, panelAction, target)
+  }
+
+  /** Connected browsers of the user's (not the agents' own). */
+  private userConnections(): number {
+    let count = 0
+    for (const conn of this.connections.values()) if (!isOwnBrowser(conn)) count += 1
+    return count
+  }
+
+  /** @returns whether the extension with this client id is connected. */
+  clientConnected(clientId: string): boolean {
+    return this.connectionOf(clientId) !== undefined
+  }
+
+  private connectionOf(clientId: string): ReadyConnection | undefined {
+    for (const conn of this.connections.values()) {
+      if (conn.clientCaps.client?.id === clientId && conn.ws.readyState === WebSocket.OPEN) return conn
+    }
+    return undefined
+  }
+
+  /** The user's own choice in DSH; unknown counts as "ask". */
+  private worksWithoutAsking(sessionId: string): boolean {
+    if (isExternalSessionId(sessionId)) return false
+    try {
+      return this.deps.autoApprove?.(sessionId) === true
+    } catch {
+      return false
+    }
   }
 
   /** Resolve once an extension is connected, the wait is over, or the caller gave up. */
@@ -648,7 +844,7 @@ export class BridgeServer {
     return new Promise((resolve) => {
       const deadline = this.now() + waitMs
       const check = (): void => {
-        if (this.connections.size > 0 || signal.aborted || this.closed || this.now() >= deadline) {
+        if (this.userConnections() > 0 || signal.aborted || this.closed || this.now() >= deadline) {
           signal.removeEventListener('abort', check)
           clearInterval(timer)
           resolve()
@@ -669,21 +865,22 @@ export class BridgeServer {
     program?: ProgramStepRef,
     requester?: string,
     panelAction?: PanelUserRequest,
+    target: CallTarget = {},
   ): Promise<unknown> {
     // Refusals before dispatch reached no browser, so their error text quotes no page:
     // they are recorded as such and do not taint the session (session-taint.ts).
     const undelivered = (error: unknown): never => {
-      if (sessionId !== undefined && callId !== undefined) this.noteLineage(lineage => { lineage.noteUndelivered?.(sessionId, callId) })
+      if (target.caller === undefined && sessionId !== undefined && callId !== undefined) this.noteLineage(lineage => { lineage.noteUndelivered?.(sessionId, callId) })
       throw error
     }
     let conn: ReadyConnection | undefined
     try {
-      conn = this.pickConnection(name, sessionId)
+      conn = this.pickConnection(name, sessionId, target.clientId)
     } catch (error) {
       return undelivered(error)
     }
     if (conn === undefined) {
-      return undelivered(new BridgeToolError('bridge-closed', this.connections.size === 0
+      return undelivered(new BridgeToolError('bridge-closed', this.userConnections() === 0
         ? 'no browser extension is connected to the bridge'
         : `no connected browser extension can serve "${name}"`))
     }
@@ -755,10 +952,16 @@ export class BridgeServer {
         approvals: new Map(),
         reviews: new Map(),
         ...panelAction === undefined ? {} : { panelAction },
+        ...target.caller === undefined ? {} : { caller: target.caller },
+        ...target.onAnswer === undefined ? {} : { onAnswer: target.onAnswer },
       }
       signal.addEventListener('abort', onAbort, { once: true })
       this.pendingTools.set(id, entry)
-      if (sessionId !== undefined && callId !== undefined) this.noteLineage(lineage => { lineage.expectResult?.(sessionId, callId) })
+      const { caller } = target
+      if (caller === undefined && sessionId !== undefined && callId !== undefined) this.noteLineage(lineage => { lineage.expectResult?.(sessionId, callId) })
+      const tainted = caller?.tainted ?? (sessionId !== undefined && this.sessionTainted(sessionId))
+      const inherited = caller?.inheritedExemptReads ?? (sessionId !== undefined && this.inheritsExemptReads(sessionId))
+      const autoApprove = caller?.autoApprove ?? (sessionId !== undefined && this.worksWithoutAsking(sessionId))
       conn.ws.send(conn.channel.seal({
         t: 'tool.call',
         id,
@@ -766,8 +969,9 @@ export class BridgeServer {
         args,
         expiresAt,
         ...(sessionId === undefined ? {} : { sessionId }),
-        ...(sessionId !== undefined && this.sessionTainted(sessionId) ? { tainted: true as const } : {}),
-        ...(sessionId !== undefined && this.inheritsExemptReads(sessionId) ? { inheritedExemptReads: true as const } : {}),
+        ...(tainted ? { tainted: true as const } : {}),
+        ...(inherited ? { inheritedExemptReads: true as const } : {}),
+        ...(autoApprove ? { autoApprove: true as const } : {}),
         ...(program === undefined ? {} : { program }),
         ...(requester === undefined || sessionId === undefined ? {} : { requester }),
         ...(callId === undefined ? {} : { toolCallId: callId }),
@@ -826,6 +1030,7 @@ export class BridgeServer {
    * @returns true when at least one live connection's `hello` advertised devtools.
    */
   devToolsSupported(): boolean {
+    if (this.deps.ownBrowsers?.() === true) return true
     for (const conn of this.connections.values()) {
       if (isDevToolsCaps(conn.clientCaps.devTools)) return true
     }
@@ -890,10 +1095,15 @@ export class BridgeServer {
    * active capable connection.
    * @throws BridgeToolError (`bridge-closed`) for a bound session whose install cannot serve the call.
    */
-  private pickConnection(name: string, sessionId: string | undefined): ReadyConnection | undefined {
+  private pickConnection(name: string, sessionId: string | undefined, ownClientId?: string): ReadyConnection | undefined {
     const capable = (conn: ReadyConnection): boolean =>
       conn.ws.readyState === WebSocket.OPEN
       && (!DEVTOOLS_TOOLS.has(name) || isDevToolsCaps(conn.clientCaps.devTools))
+    if (ownClientId !== undefined) {
+      const own = this.connectionOf(ownClientId)
+      if (own === undefined) throw new BridgeToolError('bridge-closed', 'your browser is no longer running; open the page again with browser_open_tab')
+      return own
+    }
     if (sessionId !== undefined) {
       const key = this.affinityOf(sessionId)
       if (key !== undefined) {
@@ -911,7 +1121,8 @@ export class BridgeServer {
     }
     let best: ReadyConnection | undefined
     for (const conn of this.connections.values()) {
-      if (!capable(conn)) continue
+      // An agent's own browser serves its conversation only.
+      if (!capable(conn) || isOwnBrowser(conn)) continue
       if (best === undefined
         || conn.lastActiveAt > best.lastActiveAt
         || (conn.lastActiveAt === best.lastActiveAt && conn.serial > best.serial)) best = conn
@@ -1238,9 +1449,11 @@ export class BridgeServer {
     const key = bridgeClientKey(clientCaps.client)
     const previous = this.connections.get(key)
     if (previous !== undefined) this.dropConnection(previous, 'the extension connection was replaced')
-    if (this.connections.size >= MAX_READY_CONNECTIONS) {
+    // The agents' own browsers are limited where they are started (own-browser.ts).
+    if (!isOwnClient(clientCaps) && this.userConnections() >= MAX_READY_CONNECTIONS) {
       let stalest: ReadyConnection | undefined
       for (const conn of this.connections.values()) {
+        if (isOwnBrowser(conn)) continue
         if (stalest === undefined || conn.lastActiveAt < stalest.lastActiveAt
           || (conn.lastActiveAt === stalest.lastActiveAt && conn.serial < stalest.serial)) stalest = conn
       }
@@ -1536,7 +1749,7 @@ export class BridgeServer {
 
   /** Forward one approval for an owned call to dsh's approval service. */
   private async handleApprovalAsk(conn: ReadyConnection, frame: Extract<ClientFrame, { t: 'rpc' }>): Promise<void> {
-    const request = this.deps.requestHostApproval
+    const request = this.ownedTool(conn, frame.payload)?.caller?.requestApproval ?? this.deps.requestHostApproval
     if (request === undefined) {
       this.rpcError(conn, frame.id, 'unsupported', 'this bridge does not forward approvals')
       return
@@ -1603,12 +1816,12 @@ export class BridgeServer {
    * extension shows the card.
    */
   private async handleReviewAsk(conn: ReadyConnection, frame: Extract<ClientFrame, { t: 'rpc' }>): Promise<void> {
+    const tool = this.ownedTool(conn, frame.payload)
     const service = this.deps.autoReview
-    if (service === undefined || !this.reviewSupported()) {
+    if (tool?.caller === undefined && (service === undefined || !this.reviewSupported())) {
       this.rpcError(conn, frame.id, 'unsupported', 'this bridge does not review approvals')
       return
     }
-    const tool = this.ownedTool(conn, frame.payload)
     if (tool === undefined) {
       this.rpcError(conn, frame.id, 'not-found', 'no pending tool call with that id on this connection')
       return
@@ -1641,9 +1854,11 @@ export class BridgeServer {
     delete tool.panelAction
     let record: ReviewRecord
     try {
-      record = await (panelAction === undefined
-        ? service.review(tool.sessionId, action, controller.signal)
-        : service.review(tool.sessionId, action, controller.signal, panelAction))
+      record = await (tool.caller !== undefined
+        ? tool.caller.review(action, controller.signal)
+        : panelAction === undefined
+          ? service!.review(tool.sessionId, action, controller.signal)
+          : service!.review(tool.sessionId, action, controller.signal, panelAction))
     } catch (error: unknown) {
       record = { decision: 'deny', reason: 'The reviewer could not decide.', code: 'failed', latencyMs: 0, failure: errorMessage(error) }
     } finally {
@@ -1732,13 +1947,20 @@ export class BridgeServer {
     this.dropPendingTool(frame.id)
     // Only an answer from the extension can vouch for a result (never a timeout or cancel).
     const { sessionId, callId } = pending
-    if (sessionId !== undefined && callId !== undefined) {
+    pending.onAnswer?.({
+      ok: frame.ok,
+      ...(frame.ok ? { result: frame.result } : { error: { code: frame.error.code, message: frame.error.message } }),
+      ...(frame.taintExempt === true ? { taintExempt: true } : {}),
+      ...(frame.taintExemptLocal === true ? { taintExemptLocal: true } : {}),
+      ...(frame.pageFree === true ? { pageFree: true } : {}),
+    })
+    if (pending.caller === undefined && sessionId !== undefined && callId !== undefined) {
       this.noteLineage(lineage => { lineage.noteResult?.(sessionId, callId, frame.taintExempt === true, frame.taintExemptLocal === true, frame.pageFree === true) })
     }
     if (frame.ok) {
       // An unbound session that a browser served is bound there from now on
       // (never rebinds: a bound session is only ever routed to its install).
-      if (pending.sessionId !== undefined && !this.sessionAffinity.has(pending.sessionId)) {
+      if (pending.sessionId !== undefined && !this.sessionAffinity.has(pending.sessionId) && !isOwnBrowser(conn)) {
         this.sessionAffinity.set(pending.sessionId, conn.key)
       }
       this.auditSafely(audit => { audit.settled(frame.id, { ok: true, result: frame.result }) })
@@ -1753,7 +1975,7 @@ export class BridgeServer {
   /** A pending call is being settled by the bridge's own error text: it cannot taint (session-taint.ts). */
   private noteBridgeSettledFor(pending: PendingTool): void {
     const { sessionId, callId } = pending
-    if (sessionId !== undefined && callId !== undefined) this.noteLineage(lineage => { lineage.noteBridgeSettled?.(sessionId, callId) })
+    if (pending.caller === undefined && sessionId !== undefined && callId !== undefined) this.noteLineage(lineage => { lineage.noteBridgeSettled?.(sessionId, callId) })
   }
 
   /** Record a failed or withdrawn call; auditing never affects the call itself. */
@@ -1801,6 +2023,28 @@ export class BridgeServer {
     }
     if (!this.closed) this.deps.onCapsChange?.(conn.clientCaps)
   }
+}
+
+/** A text result with one more line for the agent. */
+function withNote(result: unknown, note: string): unknown {
+  const text = (result as { text?: unknown } | null)?.text
+  return typeof text === 'string' ? { ...result as object, text: `${note}\n\n${text}` } : result
+}
+
+/** Where a call is already known to go, and for whom. */
+interface CallTarget {
+  clientId?: string
+  caller?: RemoteCaller
+  onAnswer?: (frame: ToolAnswerFrame) => void
+}
+
+/** Whether a client is an agent's own browser. */
+function isOwnClient(caps: BridgeCaps): boolean {
+  return caps.client?.id.startsWith(OWN_BROWSER_CLIENT_PREFIX) === true
+}
+
+function isOwnBrowser(conn: Pick<ReadyConnection, 'clientCaps'>): boolean {
+  return isOwnClient(conn.clientCaps)
 }
 
 function isLoopbackHost(host: string): boolean {

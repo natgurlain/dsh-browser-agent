@@ -18,6 +18,8 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { access } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
@@ -78,6 +80,9 @@ import { DEVLOOP_CAPTURE_TIMEOUT_MS, DevLoop, withDevLoopMethods } from './dev-l
 import { mountLearning, type LearningMount } from './learning/index.ts'
 import { errorMessage } from './host-api.ts'
 import { filePairedExtensions, PAIRED_EXTENSIONS_FILE_NAME, PairingDesk, type PairedExtensions } from './pairing-host.ts'
+import { BrowserRouter } from './browser-router.ts'
+import { OwnBrowsers, removeLeftProfiles, type OwnBrowserSettings } from './own-browser.ts'
+import { worksWithoutAsking, type PermissionPresetsLike } from './dsh-permissions.ts'
 import { mountTaintClearCommand, type TaintCommandRegistry } from './taint-command.ts'
 import { mountPairingControls, PAIRING_COMMAND_NAME, type PairingCommandRegistry, type PairingFetchRegistry } from './pairing-mount.ts'
 
@@ -104,6 +109,12 @@ const DEFAULT_AUDIT_LOG_PATH = dshHomePath('browser-audit')
 
 /** Durable session storage root written by the JSONL persistence plugin. */
 const SESSIONS_ROOT = dshHomePath('sessions')
+
+/** Directory (under the dsh home) of the running own browsers' profiles; each is removed when its browser ends. */
+const OWN_BROWSERS_DIR_NAME = 'browser-own'
+
+/** The built extension shipped inside this package (`pnpm build` at the repository root puts it there). */
+const PACKAGED_EXTENSION_DIR = fileURLToPath(new URL('../extension/', import.meta.url))
 
 /** File (under the dsh home) listing the sessions this bridge created: its ownership scope. */
 const SESSION_LEDGER_FILE_NAME = 'browser-bridge-sessions.json'
@@ -244,13 +255,22 @@ export interface Config {
    * ordinary card even with Auto approve on.
    */
   autoReview?: boolean
+  /**
+   * The agent's own browser (own-browser.ts): a private headless Chrome or
+   * Chromium this plugin starts for a conversation that asks for one or opens
+   * a localhost page. `enabled` (default true), `executable` (default: an
+   * installed Chrome or Chromium, else Playwright's), `max` browsers at once
+   * (default 6), `idleMinutes` until an unused one is closed (default 15).
+   */
+  ownBrowser?: Partial<OwnBrowserSettings>
 }
 
 /** The shape after schemastery applies its defaults to every field. */
-type ResolvedConfig = Required<Omit<Config, 'token' | 'mcp' | 'devLoop'>> & Pick<Config, 'token'> & {
+type ResolvedConfig = Required<Omit<Config, 'token' | 'mcp' | 'devLoop' | 'ownBrowser'>> & Pick<Config, 'token'> & {
   mcp: Required<McpConfig>
   devLoop: { enabled: boolean; allowedOrigins: string[]; trustLoopback: boolean }
   honorTaintExemptions: boolean
+  ownBrowser: OwnBrowserSettings
 }
 
 export const Config: z<Config, ResolvedConfig> = z.object({
@@ -282,6 +302,12 @@ export const Config: z<Config, ResolvedConfig> = z.object({
   }).default({ enabled: false, allowedOrigins: [], trustLoopback: true }),
   honorTaintExemptions: z.boolean().default(true),
   autoReview: z.boolean().default(true),
+  ownBrowser: z.object({
+    enabled: z.boolean().default(true),
+    executable: z.string().default(''),
+    max: z.number().step(1).min(1).max(32).default(6),
+    idleMinutes: z.number().min(1).default(15),
+  }).default({ enabled: true, executable: '', max: 6, idleMinutes: 15 }),
 }) as unknown as z<Config, ResolvedConfig>
 
 /**
@@ -416,9 +442,40 @@ function mountBridge(
     browserContext.activate(agent)
   })
 
+  const hostPort = (): number | undefined => {
+    const port = ctx.webServer.port
+    return typeof port === 'number' ? port : undefined
+  }
+  // Each conversation's own browser, and which browser its calls go to.
+  let currentToken = tokenRes.token
+  const ownBrowsers = new OwnBrowsers({
+    settings: resolved.ownBrowser,
+    root: dshHomePath(OWN_BROWSERS_DIR_NAME),
+    extensionDir: () => access(join(PACKAGED_EXTENSION_DIR, 'manifest.json')).then(() => PACKAGED_EXTENSION_DIR, () => undefined),
+    onLoopback: () => ['127.0.0.1', 'localhost', '0.0.0.0'].includes(ctx.webServer.host),
+    bridgeUrl: () => {
+      const port = hostPort()
+      return port === undefined ? undefined : `ws://127.0.0.1:${String(port)}${BRIDGE_PATH}`
+    },
+    token: () => currentToken,
+    connected: (clientId) => server.clientConnected(clientId),
+    log: (message) => { ctx.logger.info(`browser bridge: ${message}`) },
+  })
+  ctx.effect(() => {
+    void removeLeftProfiles(dshHomePath(OWN_BROWSERS_DIR_NAME))
+    return () => ownBrowsers.stop()
+  }, 'bridge-browser: own browsers')
+  const router = new BrowserRouter({ own: ownBrowsers, relay: () => undefined, parentOf: (sessionId) => taint.parentOf(sessionId) })
+  // Known before the first call, so the developer tools are offered from the start of a conversation.
+  let ownAvailable = false
+
   const forgetSession = createSessionForgetter({
     taint,
-    forgetAffinity: (sessionId) => { server.forgetSession(sessionId) },
+    forgetAffinity: (sessionId) => {
+      server.forgetSession(sessionId)
+      router.choices.forget(sessionId)
+      void ownBrowsers.close(sessionId)
+    },
     wakeLimiter: { forget: (sessionId) => { wakeLimiter.forget(sessionId) } },
     policy: { forgetSession: (sessionId) => { fenced.forgetSession(sessionId) } },
     watchRecords,
@@ -525,7 +582,15 @@ function mountBridge(
       ledger.external(sessionId) !== undefined || fenced.allowsSession(sessionId, signal, 'read')), devLoop),
     sessionScope: fenced,
     sessionLineage: taint,
-    allowedChromeExtensionIds: [...resolved.allowedChromeExtensionIds, ...paired.chromeIds()],
+    // The own browsers load the packaged build, which has the published id.
+    allowedChromeExtensionIds: [...resolved.allowedChromeExtensionIds, ...paired.chromeIds(), ...resolved.ownBrowser.enabled ? [PINNED_CHROME_EXTENSION_ID] : []],
+    routeCall: router.route,
+    ownBrowsers: () => ownAvailable,
+    // A subagent follows the conversation it works for.
+    autoApprove: (sessionId) => {
+      const agent = ctx.agents.get(router.conversation(sessionId) as Parameters<typeof ctx.agents.get>[0]) as { session?: unknown } | undefined
+      return worksWithoutAsking(optionalService<PermissionPresetsLike>(ctx, 'permissionPresets'), agent?.session)
+    },
     revokedOrigins: paired.revokedOrigins(),
     forwardedPorts: trustedForwardedPorts(resolved, message => { ctx.logger.warn(message) }),
     toolTimeoutMs: resolved.toolTimeoutMs,
@@ -630,7 +695,10 @@ function mountBridge(
             const token = generateToken()
             // File first: if it cannot be written the old token stays in force everywhere.
             await writeTokenFile(token, tokenRes.file)
+            currentToken = token
             const closed = server.resetToken(token)
+            // Their copies of the extension carry the old token.
+            await ownBrowsers.closeAll()
             ctx.logger.info(`browser bridge: the bridge token was reset (${String(closed)} connection${closed === 1 ? '' : 's'} closed)`)
             try {
               await syncInstalledExtensionToken(token)
@@ -666,10 +734,6 @@ function mountBridge(
   // secret: every client still has to complete the token handshake, and the
   // extension refuses a bridge that cannot prove the token back. `pid`/`startedAt` let the
   // extension tell several local instances apart without any extra endpoint.
-  const hostPort = (): number | undefined => {
-    const port = ctx.webServer.port
-    return typeof port === 'number' ? port : undefined
-  }
   const configRoute: WebRoute = {
     kind: 'exact',
     path: BRIDGE_CONFIG_PATH,
@@ -781,6 +845,11 @@ function mountBridge(
   // authenticated connection is covered here so a reload cannot leave the
   // group missing until the next reconnect.
   syncDevToolsTools()
+  void ownBrowsers.unavailable().then((problem) => {
+    ownAvailable = problem === undefined
+    if (problem !== undefined) ctx.logger.info(`browser bridge: no browsers of the agents' own: ${problem}`)
+    else syncDevToolsTools()
+  })
 
   // Optional system-prompt contribution: a one-line hint only — the model is
   // told to fetch snapshots on demand instead of hoarding page text.
@@ -789,7 +858,14 @@ function mountBridge(
     ctx.effect(() => systemPrompt.section({
       name: 'tool:bridge-browser',
       order: 107,
-      text: () => 'A browser bridge may be connected. To read or operate the user\'s active browser page, call browser_snapshot '
+      text: () => (ownAvailable
+        ? 'You have two browsers; say which when you open a page with browser_open_tab. browser: "own" is a private browser on the machine you run on: '
+          + 'use it for pages you build and serve on localhost, to test and screenshot them, and for public pages that need no login. It always draws, whatever the user does. '
+          + 'browser: "user" is the user\'s real browser with their logins: use it for pages that need those, for pages they want to see, and when they say "my browser". '
+          + 'If your own browser meets a login page, do not sign in there: say so and open the page in the user\'s browser. '
+          + 'Other agents may work in the same browser: use tabs you opened yourself. '
+        : '')
+        + 'A browser bridge may be connected. To read or operate a browser page, call browser_snapshot '
         + '(text-only; numbered items are the click/type targets), unless the current turn already includes a plugin-provided '
         + 'followed-page browser_snapshot. Reuse that injected snapshot and its indices directly. Never assume page content you have not snapshotted. '
         + 'When visual appearance matters, call browser_screenshot to capture the controlled tab viewport as an image. '

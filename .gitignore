@@ -5,6 +5,8 @@ node_modules/
 !scripts/lib/
 !scripts/lib/**
 **/dist/
+# The Chrome build, copied here by the extension build for the plugin package.
+packages/browser/bridge-browser/extension/
 **/dist-firefox/
 coverage/
 .artifacts/

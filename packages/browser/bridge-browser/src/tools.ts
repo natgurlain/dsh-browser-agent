@@ -160,6 +160,14 @@ interface RawCall {
   (exec: Pick<ToolRunContext, 'agent' | 'signal'>, name: string, args: Record<string, unknown>): Promise<unknown>
 }
 
+/** Where a page opens (browser-choice.ts). */
+const BROWSER_PARAMETER = {
+  type: 'string',
+  enum: ['own', 'user'],
+  description: 'own: a private browser on the machine you run on, for pages you serve on localhost and pages that need no login; the user does not see it. '
+    + 'user: the user\'s real browser, for pages that need their login or that they want to see. Omit to stay in the browser you are using.',
+} as const
+
 /** The v1 tool set, model-perspective contracts only (no transport vocabulary). */
 function defineTools(call: Call, options: BrowserToolsOptions): ToolDefinition[] {
   const snapshot = (): ToolDefinition => defineTool({
@@ -289,6 +297,7 @@ function defineTools(call: Call, options: BrowserToolsOptions): ToolDefinition[]
     description: 'Navigate the controlled tab to an HTTP(S) URL while preserving its login state.',
     parameters: {
       url: { type: 'string', required: true, description: 'Complete http or https URL.' },
+      browser: BROWSER_PARAMETER,
     },
     timeoutMs: options.toolTimeoutMs,
     output: TEXT_OUTPUT,
@@ -304,14 +313,16 @@ function defineTools(call: Call, options: BrowserToolsOptions): ToolDefinition[]
         type: 'boolean',
         description: 'Bring the new tab to the front. Defaults to true; set false to open in the background.',
       },
+      browser: BROWSER_PARAMETER,
     },
     timeoutMs: options.toolTimeoutMs,
     output: TEXT_OUTPUT,
     execute: (args, exec) => {
-      const a = args as { url: string; active?: boolean }
+      const a = args as { url: string; active?: boolean; browser?: 'own' | 'user' }
       return call(exec, 'browser_open_tab', {
         url: a.url,
         ...a.active !== undefined ? { active: a.active } : {},
+        ...a.browser !== undefined ? { browser: a.browser } : {},
       })
     },
   })
@@ -321,10 +332,14 @@ function defineTools(call: Call, options: BrowserToolsOptions): ToolDefinition[]
     description: 'List open tabs; never guess tabId. Untrusted tabs show tabId only; details=true shows all (asks the user, marks the session untrusted).',
     parameters: {
       details: { type: 'boolean', description: 'Show every title and URL. Defaults to false.' },
+      browser: BROWSER_PARAMETER,
     },
     timeoutMs: options.toolTimeoutMs,
     output: TEXT_OUTPUT,
-    execute: (args, exec) => call(exec, 'browser_list_tabs', (args as { details?: boolean }).details === true ? { details: true } : {}),
+    execute: (args, exec) => {
+      const a = args as { details?: boolean; browser?: 'own' | 'user' }
+      return call(exec, 'browser_list_tabs', { ...a.details === true ? { details: true } : {}, ...a.browser !== undefined ? { browser: a.browser } : {} })
+    },
   })
 
   const tabById = (
