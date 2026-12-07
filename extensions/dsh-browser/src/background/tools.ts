@@ -15,6 +15,7 @@ import {
   frameDocumentKey,
   frameOrigin,
   listTabFrames,
+  shownFrames,
   type TabFrame,
 } from './frames.ts'
 import { wrapUntrustedContent } from '../security/untrusted.ts'
@@ -614,7 +615,7 @@ async function frameNavigatedAway(tabId: number, frame: TabFrame): Promise<boole
     if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 300))
     let frames: chrome.webNavigation.GetAllFrameResultDetails[] | null | undefined
     try {
-      frames = await chrome.webNavigation.getAllFrames({ tabId })
+      frames = await shownFrames(tabId)
     } catch {
       return false
     }
@@ -2041,16 +2042,30 @@ async function measureImageBytes(data: string, mediaType: string): Promise<{ wid
   }
 }
 
+/** How long the window's picture may take: Chrome never answers for a window that was covered a moment ago. */
+const VISIBLE_CAPTURE_MS = 3_000
+/** How long a picture through the debugger may take. */
+const DEBUGGER_CAPTURE_MS = 10_000
+
+/** The work's result, or a failure when it takes too long. */
+function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([work, new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { reject(new Error('the browser did not draw the page in time')) }, ms)
+  })]).finally(() => { clearTimeout(timer) })
+}
+
 /** The viewport through the debugger, for a page whose window shows no current picture of it. */
 async function captureThroughDebugger(
   tabId: number,
   options: { format: 'png' | 'jpeg'; quality?: number },
   input: InputRuntime,
 ): Promise<string> {
-  const shot = await input.run(tabId, (client) => client.send('Page.captureScreenshot', {
+  // A hidden page draws nothing to capture until Chrome takes it for visible.
+  const shot = await input.run(tabId, (client) => withFocusEmulation(client, () => inTime(client.send('Page.captureScreenshot', {
     format: options.format,
     ...(options.format === 'jpeg' && options.quality !== undefined ? { quality: options.quality } : {}),
-  })) as { data?: unknown } | undefined
+  }), DEBUGGER_CAPTURE_MS))) as { data?: unknown } | undefined
   if (typeof shot?.data !== 'string' || shot.data === '') throw new Error('the browser returned no image')
   return `data:image/${options.format};base64,${shot.data}`
 }
@@ -2115,11 +2130,11 @@ async function dispatchScreenshot(
   try {
     dataUrl = throughDebugger && input !== undefined
       ? await captureThroughDebugger(tab.id!, options, input)
-      : await chrome.tabs.captureVisibleTab(windowId, {
+      : await inTime(chrome.tabs.captureVisibleTab(windowId, {
           format: options.format,
           ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
-        }).catch((error: unknown) => {
-          // "image readback failed": the window was covered since the page was last looked at.
+        }), VISIBLE_CAPTURE_MS).catch((error: unknown) => {
+          // "image readback failed", or no answer at all: the window was covered since the page was last looked at.
           if (input === undefined) throw error
           return captureThroughDebugger(tab.id!, options, input)
         })

@@ -101,7 +101,7 @@ import { createRpc } from './rpc.ts'
 import { OutageRecovery } from './outage-recovery.ts'
 import { discoverInstances, planDiscovery, portOfUrl, readBridgeConfig } from './discovery.ts'
 import { browserName, extensionOrigin, pairWithBridge, type PairingFailure } from './pairing.ts'
-import { frameDocumentKey, listTabFrames } from './frames.ts'
+import { frameDocumentKey, listTabFrames, shownFrames } from './frames.ts'
 import {
   dispatchOpenTab,
   dispatchToolCall,
@@ -3424,7 +3424,7 @@ async function navigationAfter(call: ToolCall, activeCall: ActiveToolCall): Prom
 async function tabProvenanceAfter(tabId: number | undefined): Promise<TabProvenance | undefined> {
   if (tabId === undefined) return undefined
   try {
-    const frames = await chrome.webNavigation.getAllFrames({ tabId })
+    const frames = await shownFrames(tabId)
     if (frames === null || frames === undefined || frames.length === 0) return undefined
     return tabProvenanceOf(frames.map((frame) => ({ frameId: frame.frameId, parentFrameId: frame.parentFrameId, url: frame.url })))
   } catch {

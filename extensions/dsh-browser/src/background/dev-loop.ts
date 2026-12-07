@@ -26,6 +26,7 @@
  * @module
  */
 
+import { shownFrames } from './frames.ts'
 import {
   BRIDGE_DEVLOOP_LINK_METHOD,
   BRIDGE_DEVLOOP_LIST_METHOD,
@@ -347,7 +348,7 @@ export function chromeDevLoopBrowser(): DevLoopBrowser {
       return first?.result as never
     },
     frameUrls: async (tabId) => {
-      const frames = await chrome.webNavigation.getAllFrames({ tabId })
+      const frames = await shownFrames(tabId)
       if (frames === null || frames === undefined || frames.length === 0) throw new Error('no frame list')
       return frames.map(frame => frame.url)
     },

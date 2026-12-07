@@ -106,7 +106,21 @@ describe('browser_screenshot dispatch', () => {
       const { send, input } = debuggerCapture()
       const answer = await dispatchToolCall(call(), 'auto', undefined, approve, undefined, undefined, undefined, { unrestrictedAccess: false, input })
       expect(answer.ok).toBe(true)
-      expect(send).toHaveBeenCalledTimes(1)
+      // The page is taken for visible while it is captured: a hidden one draws nothing.
+      expect(send.mock.calls.map((sent) => (sent as unknown[])[0])).toEqual(['Emulation.setFocusEmulationEnabled', 'Page.captureScreenshot', 'Emulation.setFocusEmulationEnabled'])
+    })
+
+    it('does not wait forever for a window that was covered a moment ago', async () => {
+      vi.useFakeTimers()
+      try {
+        stubChrome({ active: true }, () => new Promise<string>(() => {}) as never)
+        const { input } = debuggerCapture()
+        const answer = dispatchToolCall(call(), 'auto', undefined, approve, undefined, undefined, undefined, { unrestrictedAccess: false, input })
+        await vi.advanceTimersByTimeAsync(3_000)
+        expect((await answer).ok).toBe(true)
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 

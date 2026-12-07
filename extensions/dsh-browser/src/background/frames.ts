@@ -26,12 +26,23 @@ export interface FrameBudget extends ContentBudget {}
 const MAIN_FRAME_SHARE = 0.8
 
 /**
+ * The frames of the page the tab shows. `getAllFrames` also lists pages Chrome
+ * only prepared in the tab (it preloads a google.com search page in every tab
+ * of a fresh window) or kept for "back": nobody sees them and no tool reads
+ * them, so they are no part of what a call touches.
+ */
+export async function shownFrames(tabId: number): Promise<chrome.webNavigation.GetAllFrameResultDetails[] | null | undefined> {
+  const frames = await chrome.webNavigation.getAllFrames({ tabId })
+  return frames?.filter((frame) => frame.documentLifecycle === undefined || frame.documentLifecycle === 'active')
+}
+
+/**
  * Discover all frames, falling back to the main frame when webNavigation is
  * unavailable or the tab is between navigations.
  */
 export async function listTabFrames(tabId: number, mainUrl: string | undefined): Promise<TabFrame[]> {
   try {
-    const discovered = await chrome.webNavigation.getAllFrames({ tabId })
+    const discovered = await shownFrames(tabId)
     if (discovered !== null && discovered !== undefined && discovered.length > 0) {
       return sortTabFrames(discovered.map((frame) => ({
         frameId: frame.frameId,
