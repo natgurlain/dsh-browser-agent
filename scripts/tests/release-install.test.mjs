@@ -393,7 +393,7 @@ test('desktop app present and compatible: registered in both profiles, the summa
   const alternative = result.stdout.indexOf('• Alternative without the desktop app (the separate web profile')
   assert.ok(lead > 0 && alternative > lead, result.stdout)
   assert.ok(result.stdout.indexOf('pnpm start') > alternative, 'pnpm start is only the alternative')
-  assert.match(result.stdout, /npx @deepseek-ai\/dsh@0\.2\.2-rc\.2 web/)
+  assert.match(result.stdout, /npx @deepseek-ai\/dsh@0\.2\.3-alpha\.4 web/)
   assert.doesNotMatch(result.stdout + result.stderr, /WARNING/)
   assert.equal(existsSync(join(box.dshHome, 'browser-extension', 'install-info.json')), true)
 })
@@ -453,7 +453,7 @@ test('desktop app absent, or never started: the web profile only, summary as bef
   assert.match(result.stdout, /• web profile: registered/)
   assert.match(result.stdout, /• DeepSeek Harness desktop app: skipped, /)
   assert.match(result.stdout, /• Start the pinned version: cd .* && pnpm start/)
-  assert.match(result.stdout, /• Or start the pinned version directly: npx @deepseek-ai\/dsh@0\.2\.2-rc\.2 web/)
+  assert.match(result.stdout, /• Or start the pinned version directly: npx @deepseek-ai\/dsh@0\.2\.3-alpha\.4 web/)
   assert.doesNotMatch(result.stdout, /Open DeepSeek Harness/)
 
   const unopened = sandbox(t)

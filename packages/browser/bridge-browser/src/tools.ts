@@ -20,6 +20,7 @@ import type { BridgeServer } from './server.ts'
 import { bridgeCallArgs, externalCallerOf, EXTERNAL_WRITE_REFUSAL } from './external-caller.ts'
 import { extractDataOf, normalizeSavePath, saveExtract } from './extract-save.ts'
 import { workspaceWriteTarget, type WorkspaceWriteTarget } from './workspace-write.ts'
+import { registerOwnTool } from './own-tools.ts'
 
 /** Options resolved from plugin config before tool registration. */
 export interface BrowserToolsOptions {
@@ -138,7 +139,7 @@ export function registerBrowserTools(
     bridge.requestTool(name, args, exec.signal, options.toolTimeoutMs, ...bridgeCallArgs(exec))
 
   for (const tool of [...defineTools(call, options), ...defineContentTools(ctx, call, rawCall, options)]) {
-    disposers.set(tool.name, ctx.tools.register(tool))
+    disposers.set(tool.name, registerOwnTool(ctx, tool))
   }
   return disposers
 }

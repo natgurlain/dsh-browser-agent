@@ -12,6 +12,7 @@ import {
   registerBrowserSkills,
 } from '../src/browser-agent.ts'
 import { apply as applyPreset, browserAgentAllows } from '../src/browser-preset.ts'
+import { registerOwnTool } from '../src/own-tools.ts'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 
 const SKILLS_DIR = fileURLToPath(new URL('../skills/', import.meta.url))
@@ -126,10 +127,9 @@ describe('browser agent preset', () => {
   })
 
   it('restricts the agent to browser_* tools and skill, following the global tool set', () => {
-    let global = ['bash', 'edit', 'browser_snapshot', 'browser_click', 'skill', 'subagent']
     const restrictions: Array<{ allow: string[]; lifted: boolean }> = []
     const tools = {
-      definitions: vi.fn(() => global.map(name => ({ name }))),
+      register: vi.fn(() => () => {}),
       restrict: vi.fn((filter: { allow: string[] }) => {
         const entry = { allow: filter.allow, lifted: false }
         restrictions.push(entry)
@@ -138,6 +138,7 @@ describe('browser agent preset', () => {
     }
     const section = vi.fn(() => () => {})
     const { ctx, emit, disposers } = fakeCtx({ tools, systemPrompt: { section } })
+    for (const name of ['browser_snapshot', 'browser_click']) registerOwnTool(ctx, { name } as never)
     applyPreset(ctx)
     expect(restrictions).toEqual([{ allow: ['browser_click', 'browser_snapshot', 'skill'], lifted: false }])
     expect(section).toHaveBeenCalledWith(expect.objectContaining({ name: 'bridge-browser:browser-agent' }))
@@ -145,12 +146,33 @@ describe('browser agent preset', () => {
     emit('tools/change')
     expect(restrictions).toHaveLength(1)
     // The developer-tools group arrives: the allow-list grows, the old one is lifted.
-    global = [...global, 'browser_console_logs', 'workflow']
+    registerOwnTool(ctx, { name: 'browser_console_logs' } as never)
     emit('tools/change')
     expect(restrictions.at(-1)).toEqual({ allow: ['browser_click', 'browser_console_logs', 'browser_snapshot', 'skill'], lifted: false })
     expect(restrictions[0]!.lifted).toBe(true)
     for (const dispose of disposers) dispose()
     expect(restrictions.at(-1)!.lifted).toBe(true)
     expect(browserAgentAllows('bash')).toBe(false)
+  })
+
+  it('works without DSH\'s skill tool and allows it once it is there', () => {
+    let skill = false
+    const allowed: string[][] = []
+    const tools = {
+      register: () => () => {},
+      restrict: (filter: { allow: string[] }) => {
+        if (filter.allow.includes('skill') && !skill) throw new Error('unknown inherited tool "skill"')
+        allowed.push(filter.allow)
+        return () => {}
+      },
+    }
+    const { ctx, emit } = fakeCtx({ tools })
+    registerOwnTool(ctx, { name: 'browser_snapshot' } as never)
+    applyPreset(ctx)
+    emit('tools/change')
+    expect(allowed).toEqual([['browser_snapshot']])
+    skill = true
+    emit('tools/change')
+    expect(allowed.at(-1)).toEqual(['browser_snapshot', 'skill'])
   })
 })

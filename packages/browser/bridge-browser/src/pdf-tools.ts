@@ -17,6 +17,7 @@ import type { BridgeServer } from './server.ts'
 import { bridgeCallArgs, externalCallerOf, EXTERNAL_WRITE_REFUSAL } from './external-caller.ts'
 import { WorkspaceWriteError, workspaceWriteTarget, writeWorkspaceFile, type WorkspaceWriteResult } from './workspace-write.ts'
 import { wrapUntrustedPageText } from './protocol.ts'
+import { registerOwnTool } from './own-tools.ts'
 
 /** Options for the PDF tool. */
 export interface PdfToolOptions {
@@ -150,5 +151,5 @@ export function registerPdfTool(ctx: Context, bridge: BridgeServer, options: Pdf
       }
     },
   })
-  return ctx.tools.register(tool)
+  return registerOwnTool(ctx, tool)
 }

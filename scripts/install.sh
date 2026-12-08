@@ -1455,11 +1455,11 @@ print_pair "• 扩展会自动发现本机 dsh，无需填写地址或 token（
 if [ "$DESKTOP_STATUS" = "registered" ]; then
   print_pair "• 没有桌面应用时的替代方式（独立的 web profile，不包含桌面应用里配置的模型）：" "• Alternative without the desktop app (the separate web profile, which has none of the models configured in the app):"
   printf '    cd %q && pnpm start\n' "$ROOT"
-  printf '    npx @deepseek-ai/dsh@0.2.2-rc.2 web\n'
+  printf '    npx @deepseek-ai/dsh@0.2.3-alpha.4 web\n'
 else
   QUOTED_ROOT="$(printf '%q' "$ROOT")"
   print_pair "• 启动固定版本：cd $QUOTED_ROOT && pnpm start" "• Start the pinned version: cd $QUOTED_ROOT && pnpm start"
-  print_pair "• 或直接启动固定版本：npx @deepseek-ai/dsh@0.2.2-rc.2 web" "• Or start the pinned version directly: npx @deepseek-ai/dsh@0.2.2-rc.2 web"
+  print_pair "• 或直接启动固定版本：npx @deepseek-ai/dsh@0.2.3-alpha.4 web" "• Or start the pinned version directly: npx @deepseek-ai/dsh@0.2.3-alpha.4 web"
   if [ "$DESKTOP_STATUS" != "absent" ]; then
     print_pair "  注意：这样启动的是独立的 web profile，不包含 DeepSeek Harness 桌面应用里配置的模型。" "  Note: this starts the separate web profile, which has none of the models configured in the DeepSeek Harness desktop app."
   fi

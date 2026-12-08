@@ -19,6 +19,7 @@ export async function apply(ctx, config) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: '/smoke/create-session',
+    auth: 'anonymous',
     handler: (req, res) => {
       let body = ''
       req.on('data', chunk => { body += chunk })
@@ -42,6 +43,7 @@ export async function apply(ctx, config) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: '/smoke/owner-invoke',
+    auth: 'anonymous',
     handler: (req, res) => {
       let body = ''
       req.on('data', chunk => { body += chunk })
@@ -64,6 +66,7 @@ export async function apply(ctx, config) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: '/smoke/owner-api',
+    auth: 'anonymous',
     handler: (req, res) => {
       let body = ''
       req.on('data', chunk => { body += chunk })

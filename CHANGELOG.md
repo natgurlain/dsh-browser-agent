@@ -7,13 +7,15 @@ Each `## vX.Y.Z` section becomes the notes of that GitHub release
 
 Agents get a browser of their own, and agents on a server can use yours.
 
+- **Needs DSH 0.2.3-alpha.4 or newer.** That release changed how plugins register tools, how web
+  routes are signed in to and where the model list lives. Older DSH releases keep v0.3.11.
 - **The agent's own browser.** The plugin can start a Chrome or Chromium without a window for a
   conversation: an empty profile with no logins, deleted afterwards, shared with the
   conversation's subagents. Agents use it for pages they serve on localhost, for tests and for
   public pages. `browser_open_tab`, `browser_navigate` and `browser_list_tabs` take `browser:
   "own"` or `"user"`. No port is opened for it, and it draws with the graphics card where there
   is one. Settings: `ownBrowser`.
-- **Your browser for agents on a server.** With dsh-remote 0.3.11 and `dsh-remote share-browser
+- **Your browser for agents on a server.** With dsh-remote 0.4.0 and `dsh-remote share-browser
   <host>`, agents on that host use your browser over the SSH connection that is already there.
   Approvals and reviews belong to the host's conversation and show in the app; cards name the
   host. It is off until you turn it on. File uploads and your computer's own localhost pages are

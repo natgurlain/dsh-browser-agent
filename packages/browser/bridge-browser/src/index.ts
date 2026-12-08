@@ -29,7 +29,7 @@ import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-experimental-worktree'
-import type { WebRoute, WebUpgradeRoute } from '@deepseek-ai/dsh-host-webserver'
+import type { WebRoute, WebAuthRequest, WebUpgradeRoute } from '@deepseek-ai/dsh-host-webserver'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { BridgeServer, DEFAULT_MAX_APPROVAL_HOLD_MS } from './server.ts'
 import { detectDshVersion, dshSupport, unsupportedDshError, untestedDshWarning } from './dsh-support.ts'
@@ -74,6 +74,7 @@ import type { BrowserHostApi } from './host-api.ts'
 import { mountMcpEndpoint, type McpConfig } from './mcp-mount.ts'
 import { AutoReviewer, isLlmLike, PanelPrompts } from './auto-review.ts'
 import { createMcpToolHost, type ToolRegistryLike } from './mcp-tools.ts'
+import { ownTools } from './own-tools.ts'
 import { registerBrowserDelegateTool, registerBrowserPreset, registerBrowserSkills } from './browser-agent.ts'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { DEVLOOP_CAPTURE_TIMEOUT_MS, DevLoop, withDevLoopMethods } from './dev-loop.ts'
@@ -92,6 +93,16 @@ export const name = 'bridge-browser'
 
 /** Services required by this plugin. */
 export const inject = ['webServer', 'typertGateway', 'connection', 'tools', 'agents']
+
+/**
+ * Whether a request is a browser extension opening the bridge socket.
+ * @param request - the facts DSH's web server admits a request by.
+ */
+export function isExtensionSocket(request: Pick<WebAuthRequest, 'headers' | 'transport' | 'url'>): boolean {
+  if (request.transport !== 'upgrade' || request.url.pathname !== BRIDGE_PATH) return false
+  const origin = request.headers instanceof Headers ? request.headers.get('origin') : request.headers.origin
+  return typeof origin === 'string' && /^(?:chrome|moz)-extension:\/\/[^/]+$/u.test(origin)
+}
 
 /** Default per-tool-call budget (ms). */
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000
@@ -670,8 +681,14 @@ function mountBridge(
 
   const route: WebUpgradeRoute = {
     path: BRIDGE_PATH,
+    // The bridge admits its own clients: pinned origin, then the token handshake.
+    auth: 'anonymous',
     handler: (req, socket, head) => { server.handleUpgrade(req, socket, head) },
   }
+  // DSH admits only requests of its own origin, and an extension's socket names
+  // the extension. Answered for this path and extension origins only (no web
+  // page can send one); which extension, and its token, the bridge checks itself.
+  ctx.on('webserver/authorize', request => isExtensionSocket(request) ? { kind: 'allow' } : undefined, { prepend: true })
   ctx.effect(() => ctx.webServer.registerUpgrade(route), 'bridge-browser: /ext/bridge upgrade route')
   // Async disposer: on HMR/unload, wait until the bridge has fully closed (socket/pump/acceptor quiescent) before continuing.
   ctx.effect(() => () => server.close(), 'bridge-browser: bridge server')
@@ -762,6 +779,8 @@ function mountBridge(
   const configRoute: WebRoute = {
     kind: 'exact',
     path: BRIDGE_CONFIG_PATH,
+    // Read before the extension has anything to sign in with; holds no secret.
+    auth: 'anonymous',
     handler: (_req, res) => {
       const port = hostPort()
       if (port === undefined) {
@@ -833,7 +852,7 @@ function mountBridge(
   // (opt-in): one external session per MCP client, same extension gates.
   mountMcpEndpoint(ctx, resolved.mcp, {
     ledger,
-    tools: createMcpToolHost(() => ctx.get('tools') as unknown as ToolRegistryLike | undefined, server, resolved.toolTimeoutMs,
+    tools: createMcpToolHost(ownTools(ctx) as unknown as ToolRegistryLike, server, resolved.toolTimeoutMs,
       // MCP calls bypass the DSH executor, so record their taint here: later
       // frames of that external session then carry `tainted: true`.
       (sessionId, tool, callId) => { if (!taint.takeExempt(sessionId, callId)) taint.mark(sessionId, tool) }),

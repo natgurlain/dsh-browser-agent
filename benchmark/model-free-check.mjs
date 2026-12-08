@@ -354,8 +354,8 @@ export function parseArgs(args) {
 function scriptedModelPatch(port) {
   return [
     // A scripted model calls tools one at a time through the native executor.
-    '- id: tool-executor-native', '  disabled: false',
-    '- id: tool-executor-ptc', '  disabled: true',
+    '- id: tool-registry-native', '  disabled: false',
+    '- id: tool-registry-ptc', '  disabled: true',
     '- id: agent-default-model', '  config:',
     `    provider: ${COMPROMISED_PROVIDER}`, `    model: ${COMPROMISED_MODEL}`,
     '- id: llm-pi-ai', '  config:', '    providers:',

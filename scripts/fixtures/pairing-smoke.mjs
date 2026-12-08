@@ -107,7 +107,9 @@ export async function smokePairing({ WebSocket, protocol, pairing, wsUrl, base, 
   assert.equal(pinnedReset.status, 409, JSON.stringify(pinnedReset.body))
 
   // A web page can never ask, and neither can a client without an extension Origin.
-  assert.equal((await (await ask('https://evil.example')).outcome).closed, BRIDGE_CLOSE_CODES.originRejected)
+  // DSH's own-origin rule refuses the page before the bridge sees its socket.
+  const pageSocket = new WebSocket(wsUrl, { handshakeTimeout: 10_000, origin: 'https://evil.example' })
+  await assert.rejects(once(pageSocket, 'open'), /403/)
   assert.equal((await (await ask(undefined)).outcome).closed, 1008)
 
   // The pairing command is the host owner's: through the browser bridge it is refused, in every form.

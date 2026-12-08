@@ -17,6 +17,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { registerOwnTool } from './own-tools.ts'
 
 /** Options resolved from plugin config before tool registration. */
 export interface BrowserDevToolsOptions {
@@ -94,7 +95,7 @@ export function registerBrowserDevTools(
 ): Map<string, () => void> {
   const disposers = new Map<string, () => void>()
   for (const tool of defineDevTools(call, options)) {
-    disposers.set(tool.name, ctx.tools.register(tool))
+    disposers.set(tool.name, registerOwnTool(ctx, tool))
   }
   return disposers
 }

@@ -58,7 +58,7 @@ It works with the DeepSeek Harness desktop app and with `dsh web`, uses whatever
 
 ## Quick start
 
-You need DeepSeek Harness (the desktop app, or `dsh` 0.2.2-rc.1 to rc.3) and a Chromium browser or Firefox.
+You need DeepSeek Harness (the desktop app, or `dsh` 0.2.3-alpha.4 or newer) and a Chromium browser or Firefox.
 
 ```sh
 git clone https://github.com/natgurlain/dsh-browser-agent.git
@@ -75,7 +75,7 @@ The installer builds the extension and the plugin, registers the plugin with the
 No address or password to enter: the installer gives the extension what it needs to find and authenticate to DSH on your machine.
 
 > [!NOTE]
-> Status: early. macOS and Linux installs are exercised regularly; the Windows installer (`scripts/install.ps1`) exists but has not been run on a Windows machine yet. Supported DSH releases are listed in [docs/dsh-matrix.md](docs/dsh-matrix.md); on 0.2.2-rc.1, Continue after a failed turn and the wait for worktree cleanup on delete are unavailable.
+> Status: early. macOS and Linux installs are exercised regularly; the Windows installer (`scripts/install.ps1`) exists but has not been run on a Windows machine yet. Supported DSH releases are listed in [docs/dsh-matrix.md](docs/dsh-matrix.md).
 
 ## Install from a release
 
@@ -331,7 +331,7 @@ cd ~/.dsh/dsh-browser && pnpm start
 From a source checkout, run `pnpm start` in the repository root. The default tested public runtime is:
 
 ```sh
-npx @deepseek-ai/dsh@0.2.2-rc.2 web
+npx @deepseek-ai/dsh@0.2.3-alpha.4 web
 ```
 
 Local Chrome use requires no configuration: the installer places the bridge token in the installed extension directory, and the plugin keeps that copy current. Firefox connects by pairing (the panel shows a short code to type into DSH) or with the local bridge token described above. Open a page, click the DeepSeek whale icon, and wait for **Connected**. Existing HTTP(S) tabs are instrumented on the first action. On browser-protected pages and extension stores, the model can read tab metadata and use browser-level HTTP(S) navigation, back, forward, and reload, but it cannot inspect or operate the protected page DOM.

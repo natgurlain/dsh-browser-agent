@@ -6,14 +6,15 @@
  * The allow-list is recomputed whenever the global tool set changes (the
  * developer-tools group comes and goes with the connected extension), and
  * names only tools registered right now, as `ctx.tools.restrict` requires.
- * It is self-contained (no imports from the plugin) because it is loaded as
- * its own module inside the preset's scope.
+ * It is loaded as its own module inside the preset's scope and shares only
+ * the record of registered tools (own-tools.ts) with the plugin.
  *
  * @module
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-tools'
+import { ownTools } from './own-tools.ts'
 
 /** Cordis plugin name. */
 export const name = 'bridge-browser-agent-preset'
@@ -21,9 +22,12 @@ export const name = 'bridge-browser-agent-preset'
 /** The tool registry is required. */
 export const inject = ['tools']
 
+/** DSH's skill loader. */
+const SKILL_TOOL = 'skill'
+
 /** Whether a global tool stays visible to the browser agent. */
 export function browserAgentAllows(toolName: string): boolean {
-  return toolName.startsWith('browser_') || toolName === 'skill'
+  return toolName.startsWith('browser_') || toolName === SKILL_TOOL
 }
 
 /** Role section for the browser subagent. */
@@ -40,16 +44,25 @@ export function apply(ctx: Context): void {
   let lifted: (() => void) | undefined
   let current = ''
   let applying = false
+  let withSkill = false
   const sync = (): void => {
     if (applying) return
-    // The global view (no scope argument): every registered global tool.
-    const allow = ctx.tools.definitions().map(definition => definition.name).filter(browserAgentAllows).sort()
-    const key = allow.join('\n')
-    if (key === current && lifted !== undefined) return
+    const browserTools = [...ownTools(ctx).keys()].filter(browserAgentAllows).sort()
+    const key = browserTools.join('\n')
+    if (key === current && lifted !== undefined && withSkill) return
     applying = true
     try {
       const previous = lifted
-      lifted = ctx.tools.restrict({ allow })
+      // `skill` is DSH's own tool and may be absent; `restrict` refuses unknown
+      // names before changing anything, so that is how its presence is read.
+      try {
+        lifted = ctx.tools.restrict({ allow: [...browserTools, SKILL_TOOL] })
+        withSkill = true
+      } catch {
+        if (key === current && lifted !== undefined) return
+        lifted = ctx.tools.restrict({ allow: browserTools })
+        withSkill = false
+      }
       current = key
       previous?.()
     } finally {

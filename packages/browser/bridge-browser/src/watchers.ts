@@ -37,6 +37,7 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 import { wrapUntrustedPageText } from './protocol.ts'
+import { registerOwnTool } from './own-tools.ts'
 /** Longest a watcher may live. */
 export const MAX_WATCH_MINUTES = 24 * 60
 /** Matched page text kept in a wake message. */
@@ -349,6 +350,6 @@ export function defineWatchTools(bridge: Pick<BridgeServer, 'requestTool'>, reco
 
 /** Register the watcher tools. */
 export function registerWatchTools(ctx: Context, bridge: Pick<BridgeServer, 'requestTool'>, records: WatchRecordStore, options: WatchToolOptions): () => void {
-  const disposers = defineWatchTools(bridge, records, options).map((tool) => ctx.tools.register(tool))
+  const disposers = defineWatchTools(bridge, records, options).map((tool) => registerOwnTool(ctx, tool))
   return () => { for (const dispose of disposers) dispose() }
 }

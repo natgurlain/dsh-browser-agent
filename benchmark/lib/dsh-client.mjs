@@ -51,7 +51,7 @@ export class DshClient {
       endpoint = method.replace('.', '/')
       args = { request: method === 'session.prompt' ? { ...payload, requestId: rpcId } : payload }
     } else if (method === 'session.modelCatalog') {
-      endpoint = 'session/modelCatalog'
+      endpoint = 'models/catalog'
       args = {}
     } else if (method === '$events/result') {
       endpoint = method

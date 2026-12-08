@@ -20,10 +20,10 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 /** The release the workspace lockfile installs and the installers start. */
-export const DSH_DEFAULT_VERSION = '0.2.2-rc.2'
+export const DSH_DEFAULT_VERSION = '0.2.3-alpha.4'
 
 /** Releases with an all-pass row in docs/dsh-matrix.md, oldest first. */
-export const TESTED_DSH_VERSIONS: readonly string[] = ['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3']
+export const TESTED_DSH_VERSIONS: readonly string[] = ['0.2.3-alpha.4']
 
 /**
  * `engines.dsh` in package.json: the range DSH enforces before it loads the
@@ -31,7 +31,7 @@ export const TESTED_DSH_VERSIONS: readonly string[] = ['0.2.2-rc.1', '0.2.2-rc.2
  * (below 0.3.0) is wider than the tested list on purpose: a newer 0.2.x loads
  * and gets the warning below instead of being refused until the matrix reruns.
  */
-export const SUPPORTED_DSH_RANGE = '^0.2.2-rc.1'
+export const SUPPORTED_DSH_RANGE = '^0.2.3-alpha.4'
 
 /** The range of every `@deepseek-ai/dsh-*` peer dependency in package.json. */
 export const DSH_PEER_RANGE = SUPPORTED_DSH_RANGE

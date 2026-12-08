@@ -34,6 +34,7 @@ import type { SessionLedger } from './session-ledger.ts'
 import { wrapUntrustedPageText } from './protocol.ts'
 import { errorMessage } from './host-api.ts'
 import { startActivationCompat } from './subagent-compat.ts'
+import { ownTools, registerOwnTool } from './own-tools.ts'
 
 /** Most tasks in one fleet. */
 export const MAX_FLEET_TASKS = 8
@@ -328,11 +329,10 @@ export function defineFanoutTool(deps: FanoutDeps, options: FanoutOptions): Tool
  * fleet child before its first step.
  */
 export function registerFanoutTool(ctx: Context, deps: FanoutDeps, options: FanoutOptions): () => void {
-  const disposeTool = ctx.tools.register(defineFanoutTool(deps, options))
+  const disposeTool = registerOwnTool(ctx, defineFanoutTool(deps, options))
   const disposeHook = ctx.on('agent/created', ({ agent }): undefined => {
     if (deps.children.allowlist(String(agent.id)) === undefined) return undefined
-    const known = new Set((ctx.tools as unknown as { schemas(): { name: string }[] }).schemas().map((tool) => tool.name))
-    deps.children.restrict(agent as never, known)
+    deps.children.restrict(agent as never, new Set(ownTools(ctx).keys()))
     return undefined
   })
   // Defense in depth: even if a restriction were missed, a fleet child's call

@@ -18,6 +18,7 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { BridgeServer } from './server.ts'
 import { bridgeCallArgs } from './external-caller.ts'
+import { registerOwnTool } from './own-tools.ts'
 
 /** The extension's screenshot wire payload. */
 interface ScreenshotImage {
@@ -157,7 +158,7 @@ export function registerScreenshotTool(
     projectContent: (exec) => projections.get(exec as object),
   })
 
-  const dispose = ctx.tools.register(tool)
+  const dispose = registerOwnTool(ctx, tool)
   return () => dispose()
 }
 

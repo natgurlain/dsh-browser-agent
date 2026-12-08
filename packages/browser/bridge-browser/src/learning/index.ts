@@ -33,6 +33,7 @@ import { listWorkflows, loadWorkflow, registerWorkflowSkills, saveWorkflow, work
 import { WorkflowError } from './workflow.ts'
 import { errorMessage, isRecord } from '../host-api.ts'
 import { parsePanelUserRequest, type PanelUserRequest } from '../protocol.ts'
+import { registerOwnTool } from '../own-tools.ts'
 
 /** Extension → bridge learning RPC methods. */
 export const LEARNING_METHODS = {
@@ -305,7 +306,7 @@ export function mountLearning(
     const all = disposed ? [] : [...states.values()]
     const workflowsOn = all.some((state) => state.workflows) || (!disposed && liveSchedules > 0)
     if (workflowsOn && workflowDisposers === undefined) {
-      workflowDisposers = workflowTools().map((tool) => ctx.tools.register(tool))
+      workflowDisposers = workflowTools().map((tool) => registerOwnTool(ctx, tool))
       const service = (ctx.get as (name: string) => unknown)('skills') as SkillsServiceLike | undefined
       if (service !== undefined && typeof service.registerProvider === 'function') {
         try {
@@ -329,7 +330,7 @@ export function mountLearning(
       }
     }
     for (const [name, driver] of wanted) {
-      if (!driverDisposers.has(name)) driverDisposers.set(name, ctx.tools.register(siteDriverTool(driver)))
+      if (!driverDisposers.has(name)) driverDisposers.set(name, registerOwnTool(ctx, siteDriverTool(driver)))
     }
   }
 

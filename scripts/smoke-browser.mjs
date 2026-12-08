@@ -369,8 +369,8 @@ try {
     // the proxy and the outage would end early; the restarted host at the end
     // of this smoke runs with the beacon on, which is how it is found.
     '    beacon: false',
-    '- id: tool-executor-native', '  disabled: false',
-    '- id: tool-executor-ptc', '  disabled: true',
+    '- id: tool-registry-native', '  disabled: false',
+    '- id: tool-registry-ptc', '  disabled: true',
     '- id: agent-default-model', '  config:',
     '    provider: connection-check', '    model: connection-check',
     '- id: llm-pi-ai', '  config:', '    providers:',

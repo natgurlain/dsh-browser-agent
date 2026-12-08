@@ -20,11 +20,13 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRegistry from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import LlmService, { createUserMessage, type GenerateOptions, type UserMessage } from '@deepseek-ai/dsh-llm'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -108,10 +110,10 @@ const RemoteApiHost = {
         }
         if (request.namespace === 'session' && request.method === 'create') {
           const payload = request.args.request as { sessionId?: string; cwd?: string; workspaceId?: string }
-          const session = ctx.sessions.create(
-            SessionId(payload.sessionId ?? `session-${crypto.randomUUID()}`),
-            { meta: { cwd: (payload.workspaceId === undefined ? undefined : workspaces.get(payload.workspaceId)) ?? payload.cwd ?? config.cwd } },
-          )
+          const session = await createLiveSession(ctx, {
+            id: SessionId(payload.sessionId ?? `session-${crypto.randomUUID()}`),
+            meta: { cwd: (payload.workspaceId === undefined ? undefined : workspaces.get(payload.workspaceId)) ?? payload.cwd ?? config.cwd },
+          })
           return { sessionId: session.id }
         }
         // A restricted permission catalog, as the Host's preset service serves it.
@@ -181,13 +183,14 @@ async function loadComposition(options: { deferSessionCreate?: boolean } = {}): 
     '  config:',
     "    host: '127.0.0.1'",
     '    port: 0',
-    "- name: '@deepseek-ai/dsh-session'",
+    "- name: '@deepseek-ai/dsh-session-data'",
+    "- name: '@deepseek-ai/dsh-session-store'",
     "- name: '@deepseek-ai/dsh-session-projection'",
     "- name: '@deepseek-ai/dsh-user-questions'",
     "- name: '@deepseek-ai/dsh-agent'",
     "- name: '@deepseek-ai/dsh-system-prompt'",
     "- name: '@deepseek-ai/dsh-tools'",
-    "- name: '@deepseek-ai/dsh-tool-executor-native'",
+    "- name: '@deepseek-ai/dsh-tool-registry-native'",
     "- name: '@deepseek-ai/dsh-llm'",
     "- name: '@deepseek-ai/dsh-agent-loop'",
     `- name: '${apiHostName}'`,
@@ -214,13 +217,14 @@ async function loadComposition(options: { deferSessionCreate?: boolean } = {}): 
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
     ['@deepseek-ai/dsh-host-webserver', WebServer],
-    ['@deepseek-ai/dsh-session', SessionStore],
+    ['@deepseek-ai/dsh-session-data', MemorySessionDataService],
+    ['@deepseek-ai/dsh-session-store', SessionStore],
     ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
     ['@deepseek-ai/dsh-user-questions', UserQuestionService],
     ['@deepseek-ai/dsh-agent', AgentRegistry],
     ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
     ['@deepseek-ai/dsh-tools', ToolRegistry],
-    ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
+    ['@deepseek-ai/dsh-tool-registry-native', NativeToolRegistry],
     ['@deepseek-ai/dsh-llm', LlmService],
     ['@deepseek-ai/dsh-agent-loop', AgentLoop],
     [apiHostName, RemoteApiHost],
@@ -273,6 +277,18 @@ async function connectReady(port: number): Promise<TestSocket> {
 }
 
 describe('real Loader composition', () => {
+  it('admits an extension to the bridge socket past DSH\'s own-origin rule, and nothing else', async () => {
+    const { ctx, port } = await loadComposition()
+    // DSH's rule (client-connection): another origin is refused, on public routes too.
+    ctx.on('webserver/authorize', () => ({ kind: 'deny', status: 403 }))
+    const url = `ws://127.0.0.1:${String(port)}${BRIDGE_PATH}`
+    const client = await openSocket(url, EXT_ORIGIN)
+    client.ws.close()
+    await expect(openSocket(url, 'https://example.com')).rejects.toThrow(/403/)
+    await expect(openSocket(`ws://127.0.0.1:${String(port)}/api/remote.mux`, EXT_ORIGIN)).rejects.toThrow()
+    expect((await fetch(`http://127.0.0.1:${String(port)}/`, { headers: { origin: EXT_ORIGIN } })).status).not.toBe(200)
+  })
+
   it.each(['native', 'migrated'] as const)('supersedes a %s followed page through the durable inbox without waking an idle Agent', async (snapshotKind) => {
     // Production shape: the panel opens a deferred session, follows the page,
     // and the Agent materializes later. The bridge only follows pages in

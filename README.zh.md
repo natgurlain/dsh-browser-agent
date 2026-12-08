@@ -58,7 +58,7 @@ DeepSeek Harness 在你的 Chrome、Brave 或 Firefox 里读取页面、点击�
 
 ## 快速开始
 
-需要 DeepSeek Harness（桌面应用，或 `dsh` 0.2.2-rc.1 至 rc.3）和一个 Chromium 浏览器或 Firefox。
+需要 DeepSeek Harness（桌面应用，或 `dsh` 0.2.3-alpha.4 或更新版本）和一个 Chromium 浏览器或 Firefox。
 
 ```sh
 git clone https://github.com/natgurlain/dsh-browser-agent.git
@@ -75,7 +75,7 @@ cd dsh-browser-agent
 无需填写地址或密码：安装器已把扩展在本机发现并认证 DSH 所需的信息准备好。
 
 > [!NOTE]
-> 状态：早期阶段。macOS 和 Linux 的安装经常运行；Windows 安装器（`scripts/install.ps1`）已提供，但尚未在 Windows 机器上运行过。支持的 DSH 版本见 [docs/dsh-matrix.md](docs/dsh-matrix.md)；在 0.2.2-rc.1 上，失败后“继续”和删除会话时等待 worktree 清理这两项不可用。
+> 状态：早期阶段。macOS 和 Linux 的安装经常运行；Windows 安装器（`scripts/install.ps1`）已提供，但尚未在 Windows 机器上运行过。支持的 DSH 版本见 [docs/dsh-matrix.md](docs/dsh-matrix.md)。
 
 ## 从发布版本安装
 
@@ -331,7 +331,7 @@ cd ~/.dsh/dsh-browser && pnpm start
 使用源码 checkout 时，请在仓库根目录运行 `pnpm start`。受支持的精确公开版本为：
 
 ```sh
-npx @deepseek-ai/dsh@0.2.2-rc.2 web
+npx @deepseek-ai/dsh@0.2.3-alpha.4 web
 ```
 
 Chrome 本机使用无需配置：安装器会把桥接 token 放到已安装的扩展目录中，插件会让这份副本保持最新。Firefox 通过配对连接（侧边栏显示一个短码，输入到 DSH 中），或填写上述本地桥 token。打开页面，点击 DeepSeek 鲸鱼图标，等待侧边栏显示**已连接**。已有 HTTP(S) 标签页会在第一次操作时自动加载。在浏览器受保护页面和扩展商店中，模型可以读取标签页元数据，并通过浏览器级能力导航到 HTTP(S)、后退、前进和刷新，但不能读取或操作受保护页面的 DOM。

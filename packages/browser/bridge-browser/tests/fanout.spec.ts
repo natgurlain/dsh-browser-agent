@@ -1,3 +1,4 @@
+import { registerOwnTool } from '../src/own-tools.ts'
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { memorySessionLedger } from '../src/session-ledger.ts'
@@ -187,12 +188,12 @@ describe('fleet registration', () => {
       tools: {
         register: () => () => {},
         guard: (guard: (typeof guards)[number]) => { guards.push(guard); return () => {} },
-        schemas: () => ['browser_snapshot', 'browser_get_text', 'browser_wait', 'bash'].map((name) => ({ name })),
       },
       on: (name: string, listener: (payload: unknown) => void) => { listeners[name] = listener; return () => {} },
     } as unknown as Context
     const h = harness()
     registerFanoutTool(ctx, h.deps, { toolTimeoutMs: 1000, provider: 'spawn' })
+    for (const name of ['browser_snapshot', 'browser_get_text', 'browser_wait']) registerOwnTool(ctx, { name } as never)
     h.children.expect('kid', [...FLEET_READ_TOOLS])
     const restrict = vi.fn(() => () => {})
     listeners['agent/created']!({ agent: { id: 'kid', ctx: { tools: { restrict } } } })

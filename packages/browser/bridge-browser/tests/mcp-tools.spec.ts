@@ -16,7 +16,7 @@ import { fakeContext } from './support/fake-ctx.ts'
 function registry() {
   const { ctx, registered: definitions } = fakeContext({ get: (name: string) => name === 'sandboxPolicy' ? { resolve: () => ({ mode: 'workspace-write' }) } : undefined })
   const tools: ToolRegistryLike = {
-    schemas: () => [...definitions.values()].map((d) => ({ name: d.name as string, description: d.description as string, parameters: d.parameters })),
+    values: () => [...definitions.values()] as never,
     get: (name) => definitions.get(name) as ReturnType<ToolRegistryLike['get']>,
   }
   return { ctx, tools, definitions }
@@ -74,7 +74,7 @@ describe('MCP tool host', () => {
     // A foreign harness tool must never be served.
     ctx.tools.register({ name: 'bash', description: 'Run a shell command.', parameters: {} } as never)
     const taint = vi.fn()
-    const host = createMcpToolHost(() => tools, { requestTool }, 1_000, taint)
+    const host = createMcpToolHost(tools, { requestTool }, 1_000, taint)
     return { host, requestTool, definitions, taint }
   }
 

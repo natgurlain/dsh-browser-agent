@@ -29,6 +29,7 @@ import { toolCallIdArg } from './server.ts'
 import { sessionIdOfExec } from './external-caller.ts'
 import { UNTRUSTED_CONTENT_TAG, UNTRUSTED_NOTICE_LEAD, type PanelUserRequest } from './protocol.ts'
 import { errorMessage, isRecord } from './host-api.ts'
+import { registerOwnTool } from './own-tools.ts'
 
 /** Most steps one program (one `browser_run` approval call) may hold. */
 export const MAX_PROGRAM_STEPS = 25
@@ -573,7 +574,7 @@ export const RUN_DESCRIPTION = 'Run up to 25 browser actions in order without pa
  * @returns the tool's disposer.
  */
 export function registerRunProgramTool(ctx: Context, bridge: RunnerBridge, options: RunProgramOptions): () => void {
-  return ctx.tools.register(defineRunProgramTool(bridge, options))
+  return registerOwnTool(ctx, defineRunProgramTool(bridge, options))
 }
 
 /** The `browser_run` definition (exported for the description-cap spec). */

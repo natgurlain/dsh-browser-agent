@@ -966,7 +966,7 @@ Write-Pair "• 点击工具栏中的 DeepSeek 鲸鱼图标，打开侧边栏" "
 Write-Pair "• 扩展会自动发现本机 dsh，无需填写地址或 token（已放入扩展目录）" "• The extension discovers local dsh automatically; no address or token is required (it was placed in the extension directory)"
 $QuotedRoot = "'" + $Root.Replace("'", "''") + "'"
 Write-Pair ("• 启动固定版本：cd {0}; pnpm start" -f $QuotedRoot) ("• Start the pinned version: cd {0}; pnpm start" -f $QuotedRoot)
-Write-Pair "• 或直接启动固定版本：npx @deepseek-ai/dsh@0.2.2-rc.2 web" "• Or start the pinned version directly: npx @deepseek-ai/dsh@0.2.2-rc.2 web"
+Write-Pair "• 或直接启动固定版本：npx @deepseek-ai/dsh@0.2.3-alpha.4 web" "• Or start the pinned version directly: npx @deepseek-ai/dsh@0.2.3-alpha.4 web"
 Write-Pair "  注意：这样启动的是独立的 web profile，不包含 DeepSeek Harness 桌面应用里配置的模型。" "  Note: this starts the separate web profile, which has none of the models configured in the DeepSeek Harness desktop app."
 Write-Host ''
 Write-Pair "如果用得顺手，欢迎在 GitHub 点个 Star 支持我们：https://github.com/natgurlain/dsh-browser-agent" "If dsh-browser is useful to you, we'd appreciate a Star on GitHub: https://github.com/natgurlain/dsh-browser-agent"

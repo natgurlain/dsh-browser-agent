@@ -1,6 +1,6 @@
 /**
  * The MCP endpoint's tool surface: the bridge's own registered `browser_*`
- * tool definitions, read from `ctx.tools` (same names, descriptions and
+ * tool definitions, read from its own record (own-tools.ts; same names, descriptions and
  * schemas DSH Agents see) and executed through those same definitions with an
  * external-caller execution (external-caller.ts). Nothing here talks to the
  * extension directly except `browser_screenshot`, whose Agent result is an
@@ -29,7 +29,7 @@ export const MCP_TOOL_NAMES: ReadonlySet<string> = new Set<string>([
 
 /** The registry slice this module reads. */
 export interface ToolRegistryLike {
-  schemas(): ReadonlyArray<{ name: string; description: string; parameters: unknown }>
+  values(): Iterable<{ name: string; description: string; parameters: unknown }>
   get(name: string): {
     execute(args: unknown, exec: never): Promise<unknown>
     output: { render(args: unknown, value: never): ReadonlyArray<{ type: string; text?: string }> }
@@ -44,21 +44,21 @@ export interface BridgeLike {
 
 /**
  * Build the MCP tool host.
- * @param tools - `ctx.tools` (global view: no Agent scope).
+ * @param tools - the plugin's registered tools, by name.
  * @param bridge - the bridge server (screenshot wire call).
  * @param toolTimeoutMs - per-call budget for the screenshot wire call.
  */
 export function createMcpToolHost(
-  tools: () => ToolRegistryLike | undefined,
+  tools: ToolRegistryLike,
   bridge: BridgeLike,
   toolTimeoutMs: number,
   /** Record Host-side taint for the external session (session-taint.ts lineage). */
   taint: (sessionId: string, tool: string, callId: string) => void = () => {},
 ): McpToolHost {
-  const served = (name: string): boolean => MCP_TOOL_NAMES.has(name) && tools()?.get(name) !== undefined
+  const served = (name: string): boolean => MCP_TOOL_NAMES.has(name) && tools.get(name) !== undefined
   return {
     has: served,
-    list: (): McpTool[] => (tools()?.schemas() ?? [])
+    list: (): McpTool[] => [...tools.values()]
       .filter((schema) => MCP_TOOL_NAMES.has(schema.name))
       .map((schema) => ({
         name: schema.name,
@@ -66,7 +66,7 @@ export function createMcpToolHost(
         inputSchema: schema.parameters as Record<string, unknown>,
       })),
     call: async (name, args, caller, signal): Promise<McpCallResult> => {
-      const definition = served(name) ? tools()?.get(name) : undefined
+      const definition = served(name) ? tools.get(name) : undefined
       if (definition === undefined) return failure(`unknown tool ${JSON.stringify(name)}`)
       const callId = `mcp-call-${randomUUID()}`
       const exec = withExternalCaller({
