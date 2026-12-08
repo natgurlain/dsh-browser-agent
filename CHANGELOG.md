@@ -34,6 +34,9 @@ Agents get a browser of their own, and agents on a server can use yours.
 - **Auto approve keeps working for scripts after a page read.** Once a conversation had read a web
   page, every script asked you again, on your local pages too. The reviewer decides these as well,
   and when it leaves one to you, DSH's card says why.
+- **An update reaches agents that are busy.** The agent's own browser kept the extension it started
+  with until it had been idle for 15 minutes. It is now replaced at the next browser call after an
+  update; the pages open in it are closed.
 - **Cards of agents on a server also show in DSH while the side panel is open.** They showed only
   in the panel, for one minute.
 - **An open browser stays reachable for agents on a server.** The extension disconnects when idle;

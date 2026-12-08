@@ -110,6 +110,41 @@ describe('OwnBrowsers', () => {
   })
 })
 
+describe('an updated extension', () => {
+  it('replaces a busy conversation\'s browser at its next call, not during one', async () => {
+    const launched: string[] = []
+    const connected = new Set<string>()
+    const own = new OwnBrowsers({
+      settings: { enabled: true, executable: '', max: 2, idleMinutes: 15 },
+      root: join(root, 'run'), extensionDir: async () => join(root, 'ext'), onLoopback: () => true,
+      bridgeUrl: () => 'ws://127.0.0.1:4100/ext/bridge', token: () => 't', connected: id => connected.has(id),
+      log: () => {}, candidates: async () => ['/chrome'], connectTimeoutMs: 300,
+      launch: async (_executable, _profile, extension) => {
+        const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8')) as { version?: string; dsh_own_browser: { clientId: string } }
+        connected.add(manifest.dsh_own_browser.clientId)
+        launched.push(manifest.version ?? 'none')
+        let end!: () => void
+        const exited = new Promise<void>(resolve => { end = resolve })
+        return { exited, kill: () => { end() } }
+      },
+    })
+    const first = await own.open('a')
+    expect(await own.open('a')).toBe(first)
+    const done = own.use('a')
+    await writeFile(join(root, 'ext/manifest.json'), JSON.stringify({ name: 'DSH', key: 'k', version: '2' }))
+    expect(await own.open('a')).toBe(first)
+    done()
+    const [second, same] = await Promise.all([own.open('a'), own.open('a')])
+    expect(second).not.toBe(first)
+    expect(same).toBe(second)
+    expect(launched).toEqual(['none', '2'])
+    // Half-written while it is being installed: kept.
+    await writeFile(join(root, 'ext/manifest.json'), '')
+    expect(await own.open('a')).toBe(second)
+    await own.stop()
+  })
+})
+
 describe('finding a browser', () => {
   const place = async (path: string): Promise<string> => {
     const file = join(root, path)

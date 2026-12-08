@@ -96,6 +96,8 @@ interface Running {
   ready: Promise<void>
   process?: BrowserProcess
   directory: string
+  /** The installed extension's manifest this browser's copy was made from. */
+  manifest?: string
   lastUsed: number
   calls: number
   closed: boolean
@@ -144,6 +146,12 @@ export class OwnBrowsers {
       await this.close(conversation)
       entry = undefined
     }
+    // A conversation that keeps working never leaves its browser idle, so an update of the extension would not reach it.
+    if (entry !== undefined && await this.outdated(entry) && entry.calls === 0) {
+      this.deps.log(`replacing the browser of ${conversation}: the extension was updated`)
+      if (this.running.get(conversation) === entry) await this.close(conversation)
+      entry = this.running.get(conversation)
+    }
     if (entry === undefined) {
       const problem = await this.unavailable()
       if (problem !== undefined) throw new OwnBrowserError(`You cannot have a browser of your own here: ${problem}.`)
@@ -153,6 +161,15 @@ export class OwnBrowsers {
     entry.lastUsed = this.now()
     await entry.ready
     return entry.clientId
+  }
+
+  /** Whether another build of the extension is installed than the one this browser runs. */
+  private async outdated(entry: Running): Promise<boolean> {
+    if (entry.process === undefined || entry.manifest === undefined) return false
+    const source = await this.deps.extensionDir()
+    const installed = source === undefined ? undefined : await readFile(join(source, 'manifest.json'), 'utf8').catch(() => undefined)
+    // Unreadable: it is being replaced right now; the next call looks again.
+    return installed !== undefined && installed.trim() !== '' && installed !== entry.manifest
   }
 
   /** Count a call as using the browser until the returned function runs. */
@@ -242,7 +259,8 @@ export class OwnBrowsers {
     await mkdir(entry.directory, { recursive: true, mode: 0o700 })
     await cp(source, extension, { recursive: true })
     const manifestFile = join(extension, 'manifest.json')
-    const manifest = JSON.parse(await readFile(manifestFile, 'utf8')) as Record<string, unknown>
+    entry.manifest = await readFile(manifestFile, 'utf8')
+    const manifest = JSON.parse(entry.manifest) as Record<string, unknown>
     await writeFile(manifestFile, JSON.stringify({ ...manifest, [OWN_BROWSER_MANIFEST_KEY]: { bridgeUrl, clientId: entry.clientId } }))
     await writeTokenFile(this.deps.token(), join(extension, EXTENSION_TOKEN_FILE))
 
