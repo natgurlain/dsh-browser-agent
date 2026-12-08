@@ -593,6 +593,8 @@ export class BridgeServer {
   private connectionSerial = 0
   /** When the user's browser last disconnected. */
   private userSeenAt: number | undefined
+  /** Calls waiting for the user's browser to connect. */
+  private waitingForUser = 0
   private readonly serverCaps: BridgeCaps
   private readonly pendingTools = new Map<string, PendingTool>()
   private readonly orderedSessionRpcs = new Map<string, Promise<void>>()
@@ -826,6 +828,16 @@ export class BridgeServer {
     return count
   }
 
+  /** An idle extension of the user's looked for this Host: its browser is open and connects when there is work. */
+  noteUserBrowser(): void {
+    this.userSeenAt = this.now()
+  }
+
+  /** Whether a call waits for the user's browser to connect. */
+  wantsUserBrowser(): boolean {
+    return this.waitingForUser > 0
+  }
+
   /** Whether a browser of the user's is connected, or was so lately that it comes back for a call. */
   userBrowserAround(): boolean {
     return this.userConnections() > 0 || (this.userSeenAt !== undefined && this.now() - this.userSeenAt < USER_BROWSER_AROUND_MS)
@@ -855,7 +867,8 @@ export class BridgeServer {
 
   /** Resolve once an extension is connected, the wait is over, or the caller gave up. */
   private whenConnected(waitMs: number, signal: AbortSignal): Promise<void> {
-    return new Promise((resolve) => {
+    this.waitingForUser += 1
+    return new Promise<void>((resolve) => {
       const deadline = this.now() + waitMs
       const check = (): void => {
         if (this.userConnections() > 0 || signal.aborted || this.closed || this.now() >= deadline) {
@@ -866,7 +879,7 @@ export class BridgeServer {
       }
       const timer = setInterval(check, 250)
       signal.addEventListener('abort', check, { once: true })
-    })
+    }).finally(() => { this.waitingForUser -= 1 })
   }
 
   private requestToolNow(

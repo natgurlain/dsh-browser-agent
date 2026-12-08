@@ -130,6 +130,11 @@ describe('Auto approve: off, ordinary, consequential', () => {
     expect(autoApprovePath(read, ctx('browser_console_logs', {}, { localPage: true }))).toEqual({ kind: 'run' })
     const evaluate: ApprovalPrompt = { kind: 'action', action: 'browser_console_eval', summary: 'Run JS', origins: ['http://localhost:3000'], canTrust: false, devTools: true }
     expect(autoApprovePath(evaluate, ctx('browser_console_eval', { expression: '1' }, { localPage: true }))).toEqual({ kind: 'review', reasons: ['page-script'] })
+    // The agent's own browser has no logins: any page there, but still never without the reviewer.
+    const elsewhere = { ...evaluate, origins: ['https://shop.example'] }
+    expect(autoApprovePath(elsewhere, ctx('browser_console_eval', { expression: '1' }, { ownBrowser: true }))).toEqual({ kind: 'review', reasons: ['page-script'] })
+    expect(autoApprovePath(elsewhere, ctx('browser_console_eval', { expression: '1' }))).toEqual({ kind: 'card', reason: 'devtools' })
+    expect(autoApprovePath(elsewhere, ctx('browser_console_eval', { expression: '1' }, { on: false, ownBrowser: true }))).toEqual({ kind: 'card', reason: 'off' })
   })
 
   it('page-script: the reviewer gets the full source; none, or too long to show, keeps the card', () => {

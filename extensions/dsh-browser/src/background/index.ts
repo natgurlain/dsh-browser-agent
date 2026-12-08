@@ -93,6 +93,7 @@ import {
   isRespondResult,
   type BridgeCaps,
   type RespondResult,
+  machineOfSession,
 } from '@natgurlain/dsh-browser-agent/src/protocol.ts'
 import type { ServerFrame } from '@natgurlain/dsh-browser-agent/src/protocol.ts'
 import { BRIDGE_CONFIG_PATH, BRIDGE_PATH, DEVTOOLS_CAPS_VERSION, parseBridgeConfigPayload } from '@natgurlain/dsh-browser-agent/src/protocol.ts'
@@ -597,6 +598,48 @@ function setBridgeRefusal(next: BridgeRefusal | undefined): void {
   void (async () => {
     await (next === undefined ? chrome.storage.local.remove(BRIDGE_REFUSAL_KEY) : chrome.storage.local.set({ [BRIDGE_REFUSAL_KEY]: next }))
   })().catch(() => {})
+}
+/** `chrome.storage.session` key of {@link otherDshUrls}. */
+const OTHER_DSH_KEY = 'dshOtherInstances'
+/**
+ * Addresses the idle probe found and that refused this install: some other DSH
+ * on this computer (another home, another token). They are left alone and say
+ * nothing about the user's own DSH, so they do not set {@link bridgeRefusal}.
+ */
+const otherDshUrls = new Set<string>()
+/** The address the idle probe is trying. */
+let idleProbeUrl: string | undefined
+/** The connection {@link leaveOtherDsh} closes: its refusal was dealt with. */
+let leftClient: BridgeClient | undefined
+const sessionStorageArea = (): chrome.storage.StorageArea | undefined => (chrome.storage as { session?: chrome.storage.StorageArea }).session
+const otherDshReady = (async (): Promise<void> => {
+  try {
+    const stored: unknown = (await sessionStorageArea()?.get(OTHER_DSH_KEY))?.[OTHER_DSH_KEY]
+    if (Array.isArray(stored)) for (const url of stored) if (typeof url === 'string') otherDshUrls.add(url)
+  } catch { /* unreadable: they are asked once more */ }
+})()
+
+function persistOtherDsh(): void {
+  void Promise.resolve(sessionStorageArea()?.set({ [OTHER_DSH_KEY]: [...otherDshUrls] })).catch(() => {})
+}
+
+/** The instance the idle probe tried is not the user's DSH: leave it and keep looking. */
+function leaveOtherDsh(url: string): void {
+  otherDshUrls.add(url)
+  persistOtherDsh()
+  idleProbeUrl = undefined
+  headlessBridgeUrl = undefined
+  bridgeStartRevision += 1
+  const refused = bridge
+  leftClient = refused ?? undefined
+  bridge = null
+  rpc = null
+  caps = null
+  connectedAddress = undefined
+  refused?.stop()
+  runtimeLease.forget()
+  runtimeKeeper.update()
+  armIdleProbe()
 }
 /** Spacing of reconnect attempts while only standing work wants an unreachable bridge. */
 const standingRetry = new StandingBackoff()
@@ -1889,7 +1932,8 @@ const approvals = new ApprovalCoordinator({
     runtimeKeeper.update()
   },
   background: onBackgroundApproval,
-}, APPROVAL_TIMEOUT_MS, backgroundApprovalTimeoutMs, Date.now, ownBrowser !== undefined)
+}, APPROVAL_TIMEOUT_MS, backgroundApprovalTimeoutMs, Date.now, ownBrowser !== undefined,
+  (sessionId) => machineOfSession(sessionId) !== undefined)
 
 /**
  * An approval with no side panel: hold its tool call on the bridge for the
@@ -2613,6 +2657,7 @@ async function autoApproveCard(prompt: ApprovalPrompt, options: AuthorizeOptions
     tool,
     args,
     // Every origin the card names and every frame in the tab must be the user's own local page.
+    ...ownBrowser === undefined ? {} : { ownBrowser: true },
     ...prompt.devTools === true ? { localPage: policyRuntime.allLocalPages([...prompt.origins, ...prompt.tabOrigins ?? []]) && (prompt.tabOrigins?.length ?? 0) > 0 } : {},
   })
   if (path.kind === 'card' || sessionId === undefined) return { kind: 'card' }
@@ -3794,8 +3839,13 @@ async function startBridge(): Promise<void> {
         // Replaced by another browser, or refused for a reason only the user
         // can fix: latch it, so no headless start (this worker or a restarted
         // one) reclaims the slot or repeats the refusal.
-        if (state !== 'connected' && state !== 'connecting') {
+        if (state !== 'connected' && state !== 'connecting' && client !== leftClient) {
           const refusal = client.replaced ? 'replaced' : client.failure
+          if (refusal !== undefined && refusal !== 'replaced' && BRIDGE_REFUSALS.includes(refusal) && client === bridge
+            && panelPorts.size === 0 && connectedAddress !== undefined && connectedAddress === idleProbeUrl && connectedAddress !== lastBridgeUrl) {
+            leaveOtherDsh(connectedAddress)
+            return
+          }
           if (refusal !== undefined && BRIDGE_REFUSALS.includes(refusal) && bridgeRefusal !== refusal) {
             setBridgeRefusal(refusal as BridgeRefusal)
             onStandingWorkChanged()
@@ -4110,6 +4160,10 @@ chrome.runtime.onConnect.addListener((port) => {
   // back after the bridge refused or replaced this install.
   clearStandingRetry()
   setBridgeRefusal(undefined)
+  if (otherDshUrls.size > 0) {
+    otherDshUrls.clear()
+    persistOtherDsh()
+  }
   if (wasIdle) armBridgeKeepalive()
   runtimeKeeper.update()
   void settingsReady.then(syncSelectionWatch)
@@ -4759,6 +4813,17 @@ function armIdleProbe(): void {
   })().catch(() => {})
 }
 
+// Reloading or updating the extension is how a wrong token, version or ID gets
+// fixed: the old refusal no longer says anything. A slot given to another
+// browser stays given.
+chrome.runtime.onInstalled?.addListener(() => {
+  void bridgeRefusalReady.then(() => {
+    if (bridgeRefusal === undefined || bridgeRefusal === 'replaced') return
+    setBridgeRefusal(undefined)
+    armIdleProbe()
+  })
+})
+
 /** The idle probe ({@link BRIDGE_IDLE_PROBE_ALARM}): reconnect when the Host has a turn running. */
 async function onIdleProbeAlarm(): Promise<void> {
   if (killSwitchEngaged || bridgeRefusal !== undefined) {
@@ -4766,6 +4831,7 @@ async function onIdleProbeAlarm(): Promise<void> {
     return
   }
   if (panelPorts.size > 0 || runtimeLease.active() || (bridge !== null && bridge.state !== 'stopped')) return
+  await otherDshReady
   let busy = false
   let busyUrl: string | undefined
   // Bounded and local only: the remembered address, then the fixed discovery ports.
@@ -4775,7 +4841,7 @@ async function onIdleProbeAlarm(): Promise<void> {
   }), {
     probe: async (port, timeoutMs) => {
       const payload = await readBridgeConfig(port, timeoutMs)
-      if (payload?.busy === true && !busy) {
+      if (payload?.busy === true && !busy && !otherDshUrls.has(payload.wsUrl)) {
         busy = true
         busyUrl = payload.wsUrl
       }
@@ -4788,6 +4854,7 @@ async function onIdleProbeAlarm(): Promise<void> {
   // Counts as activity: the lease holds the connection for the usual idle window, renewed by the turn.
   // A headless reconnect dials only a known address: the one that said it is busy.
   if (busyUrl !== undefined) headlessBridgeUrl = busyUrl
+  idleProbeUrl = busyUrl
   runtimeLease.touch()
   runtimeKeeper.update()
   void settingsReady.then(() => startBridge())

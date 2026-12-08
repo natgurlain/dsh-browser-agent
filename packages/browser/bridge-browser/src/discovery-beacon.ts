@@ -21,6 +21,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import {
   BRIDGE_CONFIG_PATH,
   bridgeConfigPayload,
+  isExtensionLook,
   type BridgeInstanceInfo,
 } from './protocol.ts'
 import { errorMessage } from './host-api.ts'
@@ -156,6 +157,7 @@ function answer(
   }
   const hostPort = typeof options.hostPort === 'function' ? options.hostPort() : options.hostPort
   if (hostPort === undefined || !Number.isInteger(hostPort) || hostPort < 1) return finish(res, 503)
+  if (isExtensionLook(req.headers)) options.info?.onLook?.()
   const body = JSON.stringify(bridgeConfigPayload(hostPort, options.info, true))
   finish(res, 200, {
     'content-type': 'application/json',

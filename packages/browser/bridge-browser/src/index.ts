@@ -49,6 +49,8 @@ import {
   BRIDGE_PATH,
   BRIDGE_WATCH_FIRE_METHOD,
   bridgeConfigPayload,
+  isExtensionLook,
+  type BridgeInstanceInfo,
   DEFAULT_SNAPSHOT_MAX_CHARS,
   DEVLOOP_CAPTURE_TOOL,
   DEVTOOLS_CAPS_VERSION,
@@ -149,7 +151,7 @@ export const BRIDGE_PACKAGE_VERSION = '0.4.0'
 /** Instance metadata the discovery endpoints advertise for the extension's picker. */
 /** Agent sessions with a turn running now (`agent/status`): the `busy` discovery flag and the `turns` standing hint. */
 const RUNNING_SESSIONS = new Set<string>()
-const INSTANCE_INFO = { pid: process.pid, startedAt: new Date().toISOString(), busy: () => RUNNING_SESSIONS.size > 0 }
+const INSTANCE_INFO = { pid: process.pid, startedAt: new Date().toISOString() }
 
 /** Plugin config: deployment-varying tunables only; the wire contract stays fixed. */
 export interface Config {
@@ -776,19 +778,26 @@ function mountBridge(
   // secret: every client still has to complete the token handshake, and the
   // extension refuses a bridge that cannot prove the token back. `pid`/`startedAt` let the
   // extension tell several local instances apart without any extra endpoint.
+  const instanceInfo: BridgeInstanceInfo = {
+    ...INSTANCE_INFO,
+    // An agent on another machine is no turn of this Host, but its call needs the browser too.
+    busy: () => RUNNING_SESSIONS.size > 0 || server.wantsUserBrowser(),
+    onLook: () => { server.noteUserBrowser() },
+  }
   const configRoute: WebRoute = {
     kind: 'exact',
     path: BRIDGE_CONFIG_PATH,
     // Read before the extension has anything to sign in with; holds no secret.
     auth: 'anonymous',
-    handler: (_req, res) => {
+    handler: (req, res) => {
       const port = hostPort()
       if (port === undefined) {
         res.writeHead(503)
         res.end()
         return
       }
-      const body = JSON.stringify(bridgeConfigPayload(port, INSTANCE_INFO))
+      if (isExtensionLook(req.headers)) instanceInfo.onLook?.()
+      const body = JSON.stringify(bridgeConfigPayload(port, instanceInfo))
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
       res.end(body)
     },
@@ -800,7 +809,7 @@ function mountBridge(
   // the real URL, which keeps discovery to a bounded probe list. Remote
   // deployments bind a concrete interface address and are skipped: their
   // clients cannot use a 127.0.0.1 answer anyway.
-  mountDiscoveryBeacon(ctx, resolved, hostPort)
+  mountDiscoveryBeacon(ctx, resolved, hostPort, instanceInfo)
 
   ctx.effect(() => {
     const disposers = registerBrowserTools(ctx, server, {
@@ -957,6 +966,7 @@ function mountDiscoveryBeacon(
   ctx: Context,
   resolved: ResolvedConfig,
   hostPort: () => number | undefined,
+  instanceInfo: BridgeInstanceInfo,
 ): void {
   if (!resolved.beacon) {
     ctx.logger.info('browser bridge: discovery beacon disabled by configuration')
@@ -973,7 +983,7 @@ function mountDiscoveryBeacon(
     void startDiscoveryBeacon({
       hostPort,
       ports: resolved.beaconPorts,
-      info: INSTANCE_INFO,
+      info: instanceInfo,
       warn,
     }).then((started) => {
       if (started === undefined) return

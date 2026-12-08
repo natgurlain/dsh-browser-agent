@@ -28,6 +28,16 @@ Agents get a browser of their own, and agents on a server can use yours.
 - **DSH's permission setting counts in the browser.** A conversation on DSH's `auto` preset has
   Auto approve on in the browser, and one with full access and no approvals is not asked there
   either. Subagents follow their conversation.
+- **Auto approve covers JavaScript in the agent's own browser.** Every script an agent ran there
+  asked you, whatever the setting. With Auto approve on it now goes to the reviewer, which asks
+  you only when it does not allow the step.
+- **Cards of agents on a server also show in DSH while the side panel is open.** They showed only
+  in the panel, for one minute.
+- **An open browser stays reachable for agents on a server.** The extension disconnects when idle;
+  a call from a server now calls it back.
+- **Another DSH on your computer no longer locks the extension out.** When one refused the token,
+  the extension stopped connecting to any DSH until its panel was opened. Reloading the extension
+  now also clears an old refusal.
 - **Pages Chrome only preloads are ignored.** Chrome loads a Google page in the background of a
   tab; it made localhost pages ask for approval and count as untrusted.
 

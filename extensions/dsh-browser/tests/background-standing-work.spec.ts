@@ -35,6 +35,7 @@ function mockChrome(options: { local?: Record<string, unknown>; session?: Record
   const setAccessLevel = vi.fn(async () => {})
   const onAlarm = chromeEvent<[chrome.alarms.Alarm]>()
   const onMessage = chromeEvent<RuntimeMessage>()
+  const onInstalled = chromeEvent<[]>()
   const local = memoryStorage({
     dshClientId: 'test-client-0001',
     ...options.local,
@@ -57,6 +58,7 @@ function mockChrome(options: { local?: Record<string, unknown>; session?: Record
       getURL: (path: string) => `chrome-extension://test/${path}`,
       getPlatformInfo: vi.fn(async () => ({ os: 'win', arch: 'x86-64', nacl_arch: 'x86-64' })),
       onConnect,
+      onInstalled,
       onMessage,
     },
     sidePanel: { open: vi.fn(async () => {}), setPanelBehavior: vi.fn(async () => {}) },
@@ -81,7 +83,7 @@ function mockChrome(options: { local?: Record<string, unknown>; session?: Record
     scripting: { executeScript: vi.fn(async () => []) },
     windows: { WINDOW_ID_NONE: -1, onFocusChanged: chromeEvent<[number]>(), onRemoved: chromeEvent<[number]>() },
   } as unknown as typeof chrome)
-  return { alarms, onAlarm, onConnect, onCommand, onMessage, local, session, setAccessLevel }
+  return { alarms, onAlarm, onConnect, onInstalled, onCommand, onMessage, local, session, setAccessLevel }
 }
 
 /** A clock the test can move forward; installed before the worker module captures `Date.now`. */
@@ -661,6 +663,39 @@ describe('a bridge that ended the connection for good', () => {
       await settle()
     }
     expect(FakeWebSocket.instances).toHaveLength(1)
+  })
+
+  it('another DSH the idle probe found and that refuses is left alone, and does not keep the user\'s own away', async () => {
+    const other = 'ws://127.0.0.1:50001/ext/bridge'
+    const own = 'ws://127.0.0.1:50002/ext/bridge'
+    let answer = other
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ wsUrl: answer, busy: true }), { status: 200 })))
+    const mock = mockChrome()
+    await boot()
+    const probe = { name: 'bridge-idle-probe' } as chrome.alarms.Alarm
+    mock.onAlarm.emit(probe)
+    await vi.waitFor(() => { expect(FakeWebSocket.instances).toHaveLength(1) })
+    expect(FakeWebSocket.instances[0]!.url).toBe(other)
+    FakeWebSocket.instances[0]!.open()
+    await settle()
+    FakeWebSocket.instances[0]!.close(BRIDGE_CLOSE_CODES.authFailed, 'refused')
+    await vi.waitFor(() => { expect(mock.session.data.dshOtherInstances).toEqual([other]) })
+    expect(mock.local.data.dshBridgeRefusal).toBeUndefined()
+    mock.onAlarm.emit(probe)
+    await settle(150)
+    expect(FakeWebSocket.instances).toHaveLength(1)
+    answer = own
+    mock.onAlarm.emit(probe)
+    await vi.waitFor(() => { expect(FakeWebSocket.instances).toHaveLength(2) })
+    expect(FakeWebSocket.instances[1]!.url).toBe(own)
+  })
+
+  it.each([['token-mismatch', undefined], ['replaced', 'replaced']])('reloading the extension: a stored refusal %s becomes %s', async (stored, after) => {
+    const mock = mockChrome({ local: { dshBridgeRefusal: stored } })
+    await boot()
+    mock.onInstalled.emit()
+    await settle()
+    expect(mock.local.data.dshBridgeRefusal).toBe(after)
   })
 
   it('a busy bridge is not a refusal: the standing-work backoff keeps retrying', async () => {

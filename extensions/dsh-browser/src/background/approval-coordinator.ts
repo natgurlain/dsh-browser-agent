@@ -31,7 +31,8 @@ interface ApprovalCoordinatorCallbacks {
   resolved: (id: string) => void
   /**
    * The approval has no side panel to show it (raised without one, or its
-   * last panel closed): hold its tool call and forward it to dsh.
+   * last panel closed), or its conversation is on another machine: hold its
+   * tool call and forward it to dsh.
    */
   background?: (approval: BackgroundApproval) => void
 }
@@ -59,6 +60,8 @@ export class ApprovalCoordinator {
     private readonly now: () => number = Date.now,
     /** The agent's own browser: no panel exists, so DSH answers policy-forced cards too. */
     private readonly hostDecidesForced = false,
+    /** Conversations the user follows in DSH, not in this panel: their cards go to both. */
+    private readonly followedInDsh: (sessionId: string) => boolean = () => false,
   ) {}
 
   request(
@@ -94,7 +97,8 @@ export class ApprovalCoordinator {
         this.settle(request.id, { status: 'cancelled' })
         return
       }
-      if (!this.callbacks.deliver(request)) this.goBackground(entry)
+      const delivered = this.callbacks.deliver(request)
+      if (!delivered || (sessionId !== undefined && this.followedInDsh(sessionId))) this.goBackground(entry, !delivered)
     })
   }
 
@@ -175,14 +179,14 @@ export class ApprovalCoordinator {
     return this.pending.size
   }
 
-  private goBackground(pending: PendingApproval): void {
+  private goBackground(pending: PendingApproval, notify = true): void {
     const deadline = this.now() + Math.max(this.timeoutMs, this.backgroundTimeoutMs())
     if (deadline > pending.deadline) {
       pending.deadline = deadline
       clearTimeout(pending.timer)
       pending.timer = setTimeout(() => { this.settle(pending.request.id, { status: 'timed-out' }) }, deadline - this.now())
     }
-    this.callbacks.notify(pending.request, pending.windowId)
+    if (notify) this.callbacks.notify(pending.request, pending.windowId)
     this.callbacks.background?.({
       request: pending.request,
       windowId: pending.windowId,

@@ -79,6 +79,11 @@ export class RuntimeLease {
     this.lastActivityAt = this.now()
   }
 
+  /** Forget the last activity: it led nowhere. */
+  forget(): void {
+    this.lastActivityAt = Number.NEGATIVE_INFINITY
+  }
+
   /** Restore a lease persisted by a previous worker instance. */
   restore(activeUntil: number): void {
     if (!Number.isFinite(activeUntil)) return

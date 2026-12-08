@@ -59,6 +59,8 @@ export interface AutoContext {
    * go through Auto approve.
    */
   localPage?: boolean
+  /** The agent's own browser, which holds no logins of the user's: developer tools there may go through Auto approve on any page. */
+  ownBrowser?: boolean
 }
 
 /**
@@ -188,11 +190,12 @@ export function autoApprovePath(prompt: ApprovalPrompt, context: AutoContext): A
   if (context.external || prompt.requester !== undefined) return { kind: 'card', reason: 'external-session' }
   if (context.optOut === true) return { kind: 'card', reason: 'opted-out' }
   // The developer-tools allowance is its own consent, unchanged by Auto approve,
-  // except on the user's own local pages (their dev server): reads run, and
+  // except on the user's own local pages (their dev server) and in the agent's
+  // own browser (no logins): reads run, and
   // JavaScript or element changes go to the reviewer. Redaction opt-outs and
   // script-class attribute changes (perCallOnly) always keep their card.
   if (prompt.devTools === true) {
-    if (context.localPage !== true || prompt.perCallOnly === true || prompt.origins.length === 0) return { kind: 'card', reason: 'devtools' }
+    if ((context.localPage !== true && context.ownBrowser !== true) || prompt.perCallOnly === true || prompt.origins.length === 0) return { kind: 'card', reason: 'devtools' }
     if (prompt.kind === 'read') return { kind: 'run' }
     // The reviewer judges code only on its full text: none, or too long to show, keeps the card.
     return pageScriptText(context.tool, context.args) === undefined ? { kind: 'card', reason: 'devtools' } : { kind: 'review', reasons: ['page-script'] }

@@ -1483,8 +1483,22 @@ export interface BridgeConfigPayload {
 export interface BridgeInstanceInfo {
   pid?: number
   startedAt?: string
-  /** Whether an agent turn is running now (read on every answer). */
+  /** Whether an agent turn is running now, or a call waits for the browser (read on every answer). */
   busy?: () => boolean
+  /** An extension looked for this instance: its browser is open. */
+  onLook?: () => void
+}
+
+/**
+ * Whether a discovery request comes from a browser extension: its requests
+ * carry the browser's fetch metadata but no web page's origin.
+ */
+export function isExtensionLook(headers: Record<string, string | string[] | undefined>): boolean {
+  const { origin } = headers
+  const site = headers['sec-fetch-site']
+  if (site === undefined || site === 'same-origin') return false
+  return origin === undefined ? headers['sec-fetch-mode'] !== 'navigate' && headers['sec-fetch-dest'] === 'empty' && site === 'none'
+    : typeof origin === 'string' && /^(?:chrome|moz)-extension:\/\//u.test(origin)
 }
 
 /**

@@ -216,6 +216,23 @@ describe('the voucher travels on the authenticated frame', () => {
     busy = 0
   })
 
+  it('a call from another machine calls the idle browser of the user back', async () => {
+    let now = 1_000_000
+    const { bridge } = await startTestBridge({ now: () => now } as never)
+    expect(bridge.userBrowserAround()).toBe(false)
+    bridge.noteUserBrowser()
+    expect(bridge.userBrowserAround()).toBe(true)
+    now += 11 * 60_000
+    expect(bridge.userBrowserAround()).toBe(false)
+    expect(bridge.wantsUserBrowser()).toBe(false)
+    const abort = new AbortController()
+    const pending = bridge.requestToolFor({ from: 'jupyter' } as never, { name: 'browser_snapshot', args: {}, sessionId: 'remote:jupyter:s1', callId: undefined, timeoutMs: 1_000, program: undefined }, abort.signal)
+    expect(bridge.wantsUserBrowser()).toBe(true)
+    abort.abort()
+    await pending
+    expect(bridge.wantsUserBrowser()).toBe(false)
+  })
+
   it('an extension answer marked pageFree (approval not granted) does not taint; an unmarked failure does', async () => {
     const registry = new SessionTaintRegistry()
     const bridge = await startTestBridge({ sessionLineage: registry })

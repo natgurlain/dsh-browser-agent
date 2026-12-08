@@ -8,6 +8,7 @@ import {
   startDiscoveryBeacon,
   type DiscoveryBeacon,
 } from '../src/discovery-beacon.ts'
+import { isExtensionLook } from '../src/protocol.ts'
 
 const servers: Server[] = []
 const beacons: DiscoveryBeacon[] = []
@@ -190,5 +191,17 @@ describe('startDiscoveryBeacon', () => {
     await beacon.close()
 
     await expect(send(port, '/ext/bridge-config')).rejects.toThrow()
+  })
+})
+
+describe('isExtensionLook', () => {
+  it('knows an extension from pages, navigation and other programs', () => {
+    const extension = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }
+    expect(isExtensionLook(extension)).toBe(true)
+    expect(isExtensionLook({ ...extension, 'sec-fetch-site': 'cross-site', origin: 'chrome-extension://abc' })).toBe(true)
+    expect(isExtensionLook({ ...extension, 'sec-fetch-site': 'cross-site', origin: 'https://example.com' })).toBe(false)
+    expect(isExtensionLook({ ...extension, 'sec-fetch-site': 'same-origin' })).toBe(false)
+    expect(isExtensionLook({ 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })).toBe(false)
+    expect(isExtensionLook({})).toBe(false)
   })
 })

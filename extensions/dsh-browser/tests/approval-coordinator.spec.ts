@@ -49,6 +49,22 @@ describe('ApprovalCoordinator', () => {
     expect(callbacks.resolved).toHaveBeenCalledWith('12345678-1234-4234-8234-123456789abc')
   })
 
+  it('puts the card of a conversation on another machine to DSH too while a panel shows it', async () => {
+    const callbacks = { deliver: vi.fn(() => true), notify: vi.fn(), clearNotification: vi.fn(), resolved: vi.fn(), background: vi.fn() }
+    const coordinator = new ApprovalCoordinator(callbacks, 60_000, () => 600_000, Date.now, false, (sessionId) => sessionId.startsWith('remote:'))
+    void coordinator.request(PROMPT, new AbortController().signal, 7, 'session-1', 'call-1')
+    expect(callbacks.background).not.toHaveBeenCalled()
+    const pending = coordinator.request({ ...PROMPT, binding: 'b' }, new AbortController().signal, 7, 'remote:jupyter:session-2', 'call-2')
+    expect(callbacks.background).toHaveBeenCalledOnce()
+    const { request, deadline } = callbacks.background.mock.calls[0]![0] as { request: { id: string }; deadline: number }
+    expect(deadline - Date.now()).toBeGreaterThan(500_000)
+    // The panel shows it: no notification on top.
+    expect(callbacks.notify).not.toHaveBeenCalled()
+    expect(coordinator.respondRemote(request.id, 'b', 'allow-once')).toBe(true)
+    await expect(pending).resolves.toEqual({ status: 'decision', decision: 'allow-once' })
+    coordinator.cancelAll()
+  })
+
   it('waits for the full approval window before timing out', async () => {
     vi.useFakeTimers()
     vi.spyOn(crypto, 'randomUUID').mockReturnValue('12345678-1234-4234-8234-123456789abd')
