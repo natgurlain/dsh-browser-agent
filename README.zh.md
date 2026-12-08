@@ -386,3 +386,4 @@ Chrome 本机使用无需配置：安装器会把桥接 token 放到已安装的
 | <img src="https://github.com/natgurlain/dsh-dreaming/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-dreaming**](https://github.com/natgurlain/dsh-dreaming) | 在你空闲时把过往会话整理成经审阅、带版本的记忆 |
 | <img src="https://github.com/natgurlain/dsh-remote/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-remote**](https://github.com/natgurlain/dsh-remote) | 通过 SSH 在远程机器上工作；密钥和模型留在本机 |
 | <img src="https://github.com/natgurlain/dsh-free-web-search/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-free-web-search**](https://github.com/natgurlain/dsh-free-web-search) | 无需付费搜索 API 的 `web_search` |
+| <img src="https://github.com/natgurlain/dsh-prompt-improver/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-prompt-improver**](https://github.com/natgurlain/dsh-prompt-improver) | 输入框里的“改进”按钮，结合项目文件改写你的草稿 |
