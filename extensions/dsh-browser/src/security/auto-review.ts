@@ -193,12 +193,16 @@ export function autoApprovePath(prompt: ApprovalPrompt, context: AutoContext): A
   // except on the user's own local pages (their dev server) and in the agent's
   // own browser (no logins): reads run, and
   // JavaScript or element changes go to the reviewer. Redaction opt-outs and
-  // script-class attribute changes (perCallOnly) always keep their card.
+  // script-class attribute changes always keep their card. The taint rules make
+  // every card per-call; that alone does not keep it from the reviewer.
   if (prompt.devTools === true) {
-    if ((context.localPage !== true && context.ownBrowser !== true) || prompt.perCallOnly === true || prompt.origins.length === 0) return { kind: 'card', reason: 'devtools' }
-    if (prompt.kind === 'read') return { kind: 'run' }
+    if (prompt.forced === true && prompt.forcedBy?.includes('site-ask') === true) return { kind: 'card', reason: 'site-rule' }
+    const tainted = prompt.forced === true && prompt.forcedBy?.includes('taint') === true
+    const userOnly = prompt.userOnly === true || (prompt.perCallOnly === true && !tainted)
+    if ((context.localPage !== true && context.ownBrowser !== true) || userOnly || prompt.origins.length === 0) return { kind: 'card', reason: 'devtools' }
+    if (prompt.kind === 'read' && !tainted) return { kind: 'run' }
     // The reviewer judges code only on its full text: none, or too long to show, keeps the card.
-    return pageScriptText(context.tool, context.args) === undefined ? { kind: 'card', reason: 'devtools' } : { kind: 'review', reasons: ['page-script'] }
+    return pageScriptText(context.tool, context.args) === undefined ? { kind: 'card', reason: 'devtools' } : { kind: 'review', reasons: tainted ? ['page-script', 'tainted'] : ['page-script'] }
   }
   // A browser permission can only be granted from a click on the card.
   if (prompt.permission !== undefined) return { kind: 'card', reason: 'permission' }

@@ -14,7 +14,7 @@ DeepSeek Harness reads, clicks, types and manages tabs in your own Chrome, Brave
 ![Manifest V3](https://img.shields.io/badge/extension-Manifest%20V3-4d6bfe)
 ![Browsers](https://img.shields.io/badge/browsers-Chrome%20%7C%20Brave%20%7C%20Firefox-informational)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-informational)
-[![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.1%20to%20rc.3-success)](docs/dsh-matrix.md)
+[![DSH](https://img.shields.io/badge/DSH-0.2.3--alpha.4-success)](docs/dsh-matrix.md)
 
 **English** | [中文](README.zh.md)
 
@@ -387,3 +387,4 @@ Build, test and release notes for contributors are in [docs/development.md](docs
 | <img src="https://github.com/natgurlain/dsh-remote/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-remote**](https://github.com/natgurlain/dsh-remote) | Work on a remote machine over SSH; keys and models stay local |
 | <img src="https://github.com/natgurlain/dsh-free-web-search/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-free-web-search**](https://github.com/natgurlain/dsh-free-web-search) | `web_search` without paying for a search API |
 | <img src="https://github.com/natgurlain/dsh-token-usage/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-token-usage**](https://github.com/natgurlain/dsh-token-usage) | Tokens by day, model, project and session, with a chart in Settings |
+| <img src="https://github.com/natgurlain/dsh-self-context/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-self-context**](https://github.com/natgurlain/dsh-self-context) | The agent keeps a working graph and folds finished steps, so long tasks fit in context |

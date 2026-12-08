@@ -106,7 +106,7 @@ export function devToolsApprovalForCall(
     ...grantOrigin === undefined ? {} : { grantOrigin },
     // Every frame counts, and one whose origin cannot be told counts as not local.
     tabOrigins: allFramesVouchable(frames) ? uniqueOrigins(frames, frames) : [],
-    ...perCallOnly ? { perCallOnly: true as const } : {},
+    ...perCallOnly ? { perCallOnly: true as const, userOnly: true as const } : {},
     binding: approvalBinding({
       action: call.name,
       args: call.args,

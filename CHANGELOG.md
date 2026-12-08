@@ -31,6 +31,9 @@ Agents get a browser of their own, and agents on a server can use yours.
 - **Auto approve covers JavaScript in the agent's own browser.** Every script an agent ran there
   asked you, whatever the setting. With Auto approve on it now goes to the reviewer, which asks
   you only when it does not allow the step.
+- **Auto approve keeps working for scripts after a page read.** Once a conversation had read a web
+  page, every script asked you again, on your local pages too. The reviewer decides these as well,
+  and when it leaves one to you, DSH's card says why.
 - **Cards of agents on a server also show in DSH while the side panel is open.** They showed only
   in the panel, for one minute.
 - **An open browser stays reachable for agents on a server.** The extension disconnects when idle;

@@ -155,6 +155,7 @@ export function hostApprovalReason(request: ApprovalRequest, ownBrowser = false)
     `Summary: ${request.summary}`,
   ]
   if (request.origins.length > 0) sections.push(`Origins: ${request.origins.join(', ')}`)
+  if (request.autoReviewNote !== undefined) sections.push(request.autoReviewNote)
   if (request.devTools === true) sections.push('This is a developer-tools operation (high privilege).')
   for (const detail of request.details ?? []) {
     const rendered = renderDetail(detail)

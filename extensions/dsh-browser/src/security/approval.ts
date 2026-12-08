@@ -101,6 +101,11 @@ export interface ApprovalPrompt {
   tabOrigins?: string[]
   /** This call needs its own approval; no setting or session grant covers it. */
   perCallOnly?: true
+  /**
+   * Developer tools: the call itself is one only the user decides (a redaction
+   * opt-out, a script-class attribute), whatever else made the card per-call.
+   */
+  userOnly?: true
   /** The destination URL carries a long or high-entropy value: trusted origins do not skip it. */
   urlRisk?: true
   /**
