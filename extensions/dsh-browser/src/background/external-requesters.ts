@@ -11,7 +11,7 @@
  * @module
  */
 
-import { isExternalSessionId, isRequesterLabel } from '@natgurlain/dsh-browser-agent/src/protocol.ts'
+import { isExternalSessionId, isRequesterLabel, machineOfSession } from '@natgurlain/dsh-browser-agent/src/protocol.ts'
 import type { ApprovalPrompt } from '../security/approval.ts'
 
 /** Most external sessions remembered (oldest forgotten first). */
@@ -36,12 +36,19 @@ export class ExternalRequesters {
     return this.labels.get(sessionId!) ?? 'unknown MCP client'
   }
 
-  /** The prompt, labelled with its external requester when it has one. */
+  /** The prompt, labelled with its external requester or its other machine when it has one. */
   label<P extends ApprovalPrompt>(prompt: P, sessionId: string | undefined): P {
     const requester = this.labelOf(sessionId)
-    return requester === undefined ? prompt : { ...prompt, requester }
+    if (requester !== undefined) return { ...prompt, requester }
+    const machine = machineOfSession(sessionId)
+    return machine === undefined ? prompt : { ...prompt, machine }
   }
 }
 
 /** Whether a session id is an external (MCP) session with no DSH conversation. */
 export { isExternalSessionId }
+
+/** Whether the Host behind the bridge has no conversation of this id: an MCP client's, or another machine's. */
+export function hasNoConversationHere(sessionId: string | undefined): boolean {
+  return isExternalSessionId(sessionId) || machineOfSession(sessionId) !== undefined
+}

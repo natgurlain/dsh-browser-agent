@@ -309,6 +309,23 @@ describe('dispatchToolCall', () => {
     expect(commitAction).toHaveBeenCalledTimes(2)
   })
 
+  it('leaves a tab another conversation\'s agent works in alone, also when it was taken while the card was open', async () => {
+    const chromeMock = mockChrome({ tabs: [managedTab(12, { url: 'https://docs.example/guide' })] })
+    const followTab = vi.fn(async () => undefined)
+    const run = (name: string, tabTaken: () => boolean, authorize: () => Promise<'approved'>) => dispatchToolCall(
+      { id: name, name, args: { tabId: 12 } }, 'auto', undefined, authorize, undefined, undefined, undefined,
+      { unrestrictedAccess: false, followTab, tabTaken },
+    )
+    const authorize = vi.fn(async () => 'approved' as const)
+    const refused = { ok: false, pageFree: true, error: { message: expect.stringContaining('browser_open_tab') } }
+    expect(await run('browser_follow_tab', () => true, authorize)).toMatchObject(refused)
+    expect(authorize).not.toHaveBeenCalled()
+    let taken = false
+    expect(await run('browser_close_tab', () => taken, async () => { taken = true; return 'approved' })).toMatchObject(refused)
+    expect(followTab).not.toHaveBeenCalled()
+    expect(chromeMock.remove).not.toHaveBeenCalled()
+  })
+
   it('skips sharing blocks and approval prompts only in unrestricted mode', async () => {
     const authorize = vi.fn(async () => 'denied' as const)
     mockChrome({ tab: { id: 8, url: 'https://example.com/' }, tabs: [managedTab(8)] })

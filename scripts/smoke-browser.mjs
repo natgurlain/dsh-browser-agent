@@ -1005,7 +1005,8 @@ try {
   await waitFor(async () => (await panel.evaluate(tabId => chrome.tabs.get(tabId).then(tab => tab.url), tabId)).endsWith('/files/saved.pdf'), 'PDF tab')
   const pdfText = succeed(await tool('browser_pdf_text', {}))
   assert.match(pdfText, /Extracted text from \d+ of \d+ PDF page/)
-  assert.match(pdfText, /Reliability fixture/)
+  // Some fonts print "fi" as one ligature character.
+  assert.match(pdfText.normalize('NFKC'), /Reliability fixture/)
   assert.match(pdfText, /Trusted only|Activated/)
   results.push('browser_pdf_text extracts the text layer of the PDF shown in the controlled tab')
   await page.goto(`${origin}/reliability`)

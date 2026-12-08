@@ -231,6 +231,11 @@ export interface HostApprovalRequest {
   signal: AbortSignal
 }
 
+/** An idle extension disconnects and looks again now and then: after this long its browser is taken as closed. */
+const USER_BROWSER_AROUND_MS = 10 * 60_000
+/** How long a call from another machine waits for it. */
+const RELAYED_AWAIT_MS = 40_000
+
 const DEVTOOLS_TOOLS: ReadonlySet<string> = new Set(DEVTOOLS_TOOL_NAMES)
 
 /**
@@ -586,6 +591,8 @@ export class BridgeServer {
   /** Session → client key it is bound to (see the class doc for when a binding is set). */
   private readonly sessionAffinity = new Map<string, string>()
   private connectionSerial = 0
+  /** When the user's browser last disconnected. */
+  private userSeenAt: number | undefined
   private readonly serverCaps: BridgeCaps
   private readonly pendingTools = new Map<string, PendingTool>()
   private readonly orderedSessionRpcs = new Map<string, Promise<void>>()
@@ -802,7 +809,9 @@ export class BridgeServer {
     target: CallTarget = {},
   ): Promise<unknown> {
     // No browser yet, but the Host is busy: an idle extension reconnects within its probe period.
-    const waitMs = this.userConnections() === 0 && !signal.aborted ? this.deps.awaitConnectionMs?.() ?? 0 : 0
+    // For another machine's agent the browser was around moments ago (its turn is not one of this Host's).
+    const patience = Math.max(this.deps.awaitConnectionMs?.() ?? 0, target.caller === undefined ? 0 : RELAYED_AWAIT_MS)
+    const waitMs = this.userConnections() === 0 && !signal.aborted ? patience : 0
     if (waitMs > 0) {
       return this.whenConnected(waitMs, signal)
         .then(() => this.requestToolNow(name, args, signal, timeoutMs, sessionId, callId, program, requester, panelAction, target))
@@ -815,6 +824,11 @@ export class BridgeServer {
     let count = 0
     for (const conn of this.connections.values()) if (!isOwnBrowser(conn)) count += 1
     return count
+  }
+
+  /** Whether a browser of the user's is connected, or was so lately that it comes back for a call. */
+  userBrowserAround(): boolean {
+    return this.userConnections() > 0 || (this.userSeenAt !== undefined && this.now() - this.userSeenAt < USER_BROWSER_AROUND_MS)
   }
 
   /** @returns whether the extension with this client id is connected. */
@@ -890,9 +904,9 @@ export class BridgeServer {
     if (signal.aborted) {
       return undelivered(new BridgeToolError('bridge-closed', 'tool call cancelled before dispatch'))
     }
-    // An MCP client's external session binds to the first install it reaches,
-    // at dispatch: it never falls back to another browser profile afterwards.
-    if (sessionId !== undefined && isExternalSessionId(sessionId) && this.affinityOf(sessionId) === undefined) {
+    // An MCP client's external session, or a conversation of another machine, binds to the
+    // first install it reaches, at dispatch: it never falls back to another browser profile afterwards.
+    if (sessionId !== undefined && (isExternalSessionId(sessionId) || target.caller !== undefined) && this.affinityOf(sessionId) === undefined) {
       this.sessionAffinity.set(sessionId, conn.key)
     }
     const id = randomUUID()
@@ -2005,6 +2019,7 @@ export class BridgeServer {
   private dropConnection(conn: ReadyConnection, reason: string, closeCode: number = BRIDGE_CLOSE_CODES.replaced): void {
     if (this.connections.get(conn.key) === conn) {
       this.connections.delete(conn.key)
+      if (!isOwnBrowser(conn)) this.userSeenAt = this.now()
       try { this.deps.onDisconnect?.(conn.key) } catch { /* observer only */ }
     }
     clearInterval(conn.ping)

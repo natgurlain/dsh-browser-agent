@@ -202,6 +202,9 @@ async function loadComposition(options: { deferSessionCreate?: boolean } = {}): 
     `    deferSessionCreate: ${String(options.deferSessionCreate ?? false)}`,
     // Never bind the fixed discovery ports or advertise this test bridge to a real extension.
     '    beacon: false',
+    // What is offered must not depend on the Chrome of the machine the tests run on.
+    '    ownBrowser:',
+    '      enabled: false',
     '',
   ].join('\n'))
 

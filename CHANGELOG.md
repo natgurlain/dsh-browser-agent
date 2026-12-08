@@ -3,6 +3,32 @@
 Each `## vX.Y.Z` section becomes the notes of that GitHub release
 (`scripts/package-release.mjs --notes`), followed by the SHA-256 digests of its assets.
 
+## v0.4.0
+
+Agents get a browser of their own, and agents on a server can use yours.
+
+- **The agent's own browser.** The plugin can start a Chrome or Chromium without a window for a
+  conversation: an empty profile with no logins, deleted afterwards, shared with the
+  conversation's subagents. Agents use it for pages they serve on localhost, for tests and for
+  public pages. `browser_open_tab`, `browser_navigate` and `browser_list_tabs` take `browser:
+  "own"` or `"user"`. No port is opened for it, and it draws with the graphics card where there
+  is one. Settings: `ownBrowser`.
+- **Your browser for agents on a server.** With dsh-remote 0.3.11 and `dsh-remote share-browser
+  <host>`, agents on that host use your browser over the SSH connection that is already there.
+  Approvals and reviews belong to the host's conversation and show in the app; cards name the
+  host. It is off until you turn it on. File uploads and your computer's own localhost pages are
+  refused.
+- **Pages draw when covered.** A page behind other windows or in a background tab stood still, so
+  agents saw nothing move and screenshots failed or hung. While an agent works on a tab it now
+  draws at full speed, and screenshots have a time limit and a second way to be taken.
+- **One agent per tab.** An agent can no longer follow or close a tab in which another
+  conversation's agent is working.
+- **DSH's permission setting counts in the browser.** A conversation on DSH's `auto` preset has
+  Auto approve on in the browser, and one with full access and no approvals is not asked there
+  either. Subagents follow their conversation.
+- **Pages Chrome only preloads are ignored.** Chrome loads a Google page in the background of a
+  tab; it made localhost pages ask for approval and count as untrusted.
+
 ## v0.3.11
 
 Auto approve now works in conversations started in DSH after they read a web page.

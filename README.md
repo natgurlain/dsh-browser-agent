@@ -84,7 +84,7 @@ The installer installs the bridge plugin and Chrome extension. It downloads one 
 macOS and Linux. Download the installer, check it against the published digest, then run it:
 
 ```sh
-tag=v0.3.11
+tag=v0.4.0
 base=https://github.com/natgurlain/dsh-browser-agent/releases/download/$tag
 curl --proto '=https' --tlsv1.2 -fsSL -O "$base/install.sh" -O "$base/SHA256SUMS"
 grep ' install.sh$' SHA256SUMS | sha256sum -c -    # macOS: shasum -a 256 -c -
@@ -97,7 +97,7 @@ bash install.sh --release "$tag"
 Windows, in PowerShell (the release path of `install.ps1` has not been run on a Windows machine yet):
 
 ```powershell
-$tag = 'v0.3.11'
+$tag = 'v0.4.0'
 $base = "https://github.com/natgurlain/dsh-browser-agent/releases/download/$tag"
 irm "$base/install.ps1" -OutFile install.ps1; irm "$base/SHA256SUMS" -OutFile SHA256SUMS
 $want = (Select-String -Path SHA256SUMS -Pattern ' install\.ps1$').Line.Split(' ')[0]
@@ -110,7 +110,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 --release $tag
 The same digests are printed in the notes of each [release](https://github.com/natgurlain/dsh-browser-agent/releases). The shorter form below runs the installer without checking the script first; what the installer downloads is still verified:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.3.11/install.sh | bash -s -- --release v0.3.11
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.4.0/install.sh | bash -s -- --release v0.4.0
 ```
 
 `--release latest` installs the newest release instead of a named one. `SHA256SUMS` comes from the same release as the files, so it catches a corrupted, truncated or substituted download, not a release that was itself published by someone who took over the repository or its release workflow; see [RELEASING.md](RELEASING.md#what-verification-covers).
@@ -126,12 +126,12 @@ When the installer opens `chrome://extensions`, follow its instructions to load 
 If you would rather add the plugin with DSH's own plugin command, each release also carries the plugin package and the extension builds on their own:
 
 ```sh
-dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.3.11/dsh-browser-agent-plugin-v0.3.11.tgz
+dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.4.0/dsh-browser-agent-plugin-v0.4.0.tgz
 ```
 
 The plugin package is `@natgurlain/dsh-browser-agent` since v0.3.5; it was `dsh-browser-agent` from v0.3.1 to v0.3.4 and `@natgurlain/dsh-bridge-browser` before. If you added an earlier release this way, remove the old package first, since both would register the same bridge: `dsh plugin --profile web remove dsh-browser-agent` (or `@natgurlain/dsh-bridge-browser`). Settings you saved for an old package are carried over by `node scripts/migrate-bridge-name.mjs ~/.dsh web` from a checkout (the installer does this for you); otherwise save them again in DSH's plugin settings.
 
-Then download `dsh-browser-chrome-v0.3.11.zip` (or the Firefox zip) from the same [release](https://github.com/natgurlain/dsh-browser-agent/releases), unzip it, load it with **Load unpacked** on your browser's extensions page, and open the side panel. An extension installed this way has no token yet: it shows a short code, and typing that code into the card that appears in DSH connects the two. For the DeepSeek Harness desktop app, use the installer above: it registers the plugin with the app for you.
+Then download `dsh-browser-chrome-v0.4.0.zip` (or the Firefox zip) from the same [release](https://github.com/natgurlain/dsh-browser-agent/releases), unzip it, load it with **Load unpacked** on your browser's extensions page, and open the side panel. An extension installed this way has no token yet: it shows a short code, and typing that code into the card that appears in DSH connects the two. For the DeepSeek Harness desktop app, use the installer above: it registers the plugin with the app for you.
 
 </details>
 
@@ -175,6 +175,25 @@ Then download `dsh-browser-chrome-v0.3.11.zip` (or the Firefox zip) from the sam
 Clicks, text entry, and scrolling run in the selected document, including cross-origin iframes. Chrome uses its debugger for native keyboard events, caret insertion, system paste, and file uploads. Screenshots require an active tab in a focused window; `browser_follow_tab { activate: true }` brings the controlled page to the front.
 
 Before every click the target's center is hit-tested; a target covered by another element is refused with `covered by <element>` instead of clicking what lies on top. `browser_click { trusted: true }` clicks with real mouse input (Chrome), and a plain click on a custom element that visibly changed nothing is retried that way once. The **stop button** in the side panel (or Ctrl+Shift+K / ⌘⇧K; Alt+Shift+K in Firefox; rebindable on the browser's extension shortcuts page) cancels pending approvals and running actions, revokes session trust and developer-tools grants, turns unrestricted access off, detaches the debugger, and disconnects until you press Reconnect. Tabs the agent controls show an **AI** badge.
+
+### Two browsers: yours and the agent's own
+
+An agent has two browsers and says which one it wants when it opens a page (`browser: "own"` or `browser: "user"`). Its conversation stays there until it says otherwise.
+
+| | Your browser (`user`) | The agent's own (`own`) |
+|---|---|---|
+| What it is | Your Chrome, Brave or Firefox with the extension | A Chrome or Chromium without a window, started by the plugin for one conversation |
+| Logins | Yours | None: an empty profile, deleted afterwards |
+| Good for | Pages behind a login, pages you want to watch | Pages the agent builds and serves on localhost, tests, screenshots, public pages |
+| Opened without saying which | Other sites, while your browser is connected | localhost pages, and everything while your browser is not connected |
+
+- **Each conversation gets its own browser**, shared with its subagents, so several agents never meet. It closes after 15 idle minutes; at most 6 run at once.
+- **In your browser, agents keep to their own tabs.** A tab another conversation's agent works in cannot be taken over or closed by a second one.
+- **Pages keep drawing when covered.** While an agent works on a tab, it draws at full speed and can be captured also behind other windows or in the background.
+- **It follows DSH's permission setting.** With DSH's `auto` preset, Auto approve decides in the browser as well; with full access and no approvals, the browser does not ask either. Otherwise it asks, and with the side panel closed the question shows in DSH. A few things always ask, whatever the setting.
+- **On a server**, through [dsh-remote](https://github.com/natgurlain/dsh-remote): agents there have their own browser on the server (it needs Chrome or Chromium; Playwright's is found too). After `dsh-remote share-browser <host>` on your computer they can also use your browser, through the same SSH connection. Cards then name the host. Your computer's files and its own localhost pages stay out of their reach; pages the server serves on localhost open in your browser when dsh-remote forwards their port.
+
+The plugin's `ownBrowser` setting has `enabled`, `executable` (default: found on its own), `max` and `idleMinutes`.
 
 ### Visibility and control
 
@@ -236,7 +255,7 @@ The summary at the end lists where the bridge was registered and what was skippe
 To update, open **Settings → About** in the side panel. The check compares the running version with the latest GitHub release and offers a command that installs exactly that release with the installer already on disk, for example:
 
 ```sh
-DSH_HOME="$HOME/.dsh" bash "$HOME/.dsh/dsh-browser/scripts/install.sh" --release v0.3.11
+DSH_HOME="$HOME/.dsh" bash "$HOME/.dsh/dsh-browser/scripts/install.sh" --release v0.4.0
 ```
 
 Installer options:
@@ -270,13 +289,13 @@ Open **Settings → Uninstall dsh-browser** in the extension, copy the command, 
 An installation that recorded its location is removed by the uninstaller it has on disk. Otherwise the command fetches the uninstaller published with the extension's own release; it downloads `uninstall.mjs` from that release and runs it only after its SHA-256 matched `SHA256SUMS`. On macOS or Linux:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.3.11/uninstall.sh | bash -s -- --release v0.3.11
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.4.0/uninstall.sh | bash -s -- --release v0.4.0
 ```
 
 On Windows:
 
 ```powershell
-& { $ErrorActionPreference = 'Stop'; $d=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('dsh-browser-uninstall.'+[Guid]::NewGuid().ToString('N'))); try { $s=Join-Path $d.FullName 'uninstall.ps1'; Invoke-WebRequest -UseBasicParsing https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.3.11/uninstall.ps1 -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s --release v0.3.11 } finally { Remove-Item -LiteralPath $d.FullName -Recurse -Force } }
+& { $ErrorActionPreference = 'Stop'; $d=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('dsh-browser-uninstall.'+[Guid]::NewGuid().ToString('N'))); try { $s=Join-Path $d.FullName 'uninstall.ps1'; Invoke-WebRequest -UseBasicParsing https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.4.0/uninstall.ps1 -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s --release v0.4.0 } finally { Remove-Item -LiteralPath $d.FullName -Recurse -Force } }
 ```
 
 From a checkout, run `bash scripts/uninstall.sh` or `.\scripts\uninstall.ps1`.

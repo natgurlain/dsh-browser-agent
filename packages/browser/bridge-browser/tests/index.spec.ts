@@ -58,6 +58,7 @@ function stubContext(): Context {
     agents: { get: () => undefined },
     get: (key: string) => key === 'typertGateway' ? gateway : key === 'connection' ? connection : undefined,
     on: () => () => {},
+    inject: () => () => {},
     logger: { info: () => {}, warn: () => {}, error: () => {} },
     effect: (fn: () => unknown, label?: string) => {
       void label

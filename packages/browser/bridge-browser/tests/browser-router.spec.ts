@@ -51,7 +51,7 @@ describe('BrowserRouter', () => {
     }
     const router = new BrowserRouter({
       own: own as never, parentOf: id => id === 'child' ? 's' : undefined,
-      relay: () => relay === undefined ? undefined : { reachable: () => true, opensLocalPort: () => false, send: async () => ({ ok: true }), ...relay },
+      relay: () => relay === undefined ? undefined : { status: async () => ({ connected: true, ports: [] }), opensLocalPort: async () => false, send: async () => ({ ok: true }), ...relay },
     })
     const route = (name: string, args: Record<string, unknown> = {}, over: object = {}) =>
       router.route({ name, args, sessionId: 's', boundToUser: false, userConnected: false, ...over })
@@ -71,14 +71,19 @@ describe('BrowserRouter', () => {
   it('points to the own browser when the user\'s is not connected', async () => {
     const { route } = setup()
     await expect(route('browser_open_tab', { url: PUBLIC, browser: 'user' })).rejects.toThrow(/browser: "own"/u)
+    const closed = setup({ status: async () => ({ connected: false, ports: [], refused: 'not shared with box' }) })
+    await expect(closed.route('browser_open_tab', { url: PUBLIC, browser: 'user' })).rejects.toThrow(/not shared with box/u)
+    const fresh = setup({ status: async () => ({ connected: false, ports: [] }) })
+    expect((await fresh.route('browser_open_tab', { url: PUBLIC })).to).toBe('own')
   })
 
   it('uses the user\'s browser on the other computer, except for this machine\'s own pages', async () => {
-    const { route } = setup({ opensLocalPort: port => port === 8080 })
+    const { route } = setup({ opensLocalPort: async port => port === 8080 })
     expect(await route('browser_open_tab', { url: PUBLIC, browser: 'user' })).toMatchObject({ to: 'relay', args: { url: PUBLIC } })
     await expect(route('browser_open_tab', { url: LOCAL, browser: 'user' })).rejects.toThrow(/another computer/u)
     expect((await route('browser_open_tab', { url: 'http://localhost:8080/', browser: 'user' })).to).toBe('relay')
     await expect(route('browser_watch')).rejects.toThrow(/another computer/u)
+    await expect(route('browser_upload', { paths: ['/etc/hosts'] })).rejects.toThrow(/cannot read this machine's files/u)
     // A browser connected right here comes first.
     expect((await route('browser_open_tab', { url: PUBLIC, browser: 'user' }, { userConnected: true })).to).toBe('user')
   })

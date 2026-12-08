@@ -84,7 +84,7 @@ cd dsh-browser-agent
 macOS 与 Linux。先下载安装器，用已发布的校验值核对，再运行：
 
 ```sh
-tag=v0.3.11
+tag=v0.4.0
 base=https://github.com/natgurlain/dsh-browser-agent/releases/download/$tag
 curl --proto '=https' --tlsv1.2 -fsSL -O "$base/install.sh" -O "$base/SHA256SUMS"
 grep ' install.sh$' SHA256SUMS | sha256sum -c -    # macOS: shasum -a 256 -c -
@@ -97,7 +97,7 @@ bash install.sh --release "$tag"
 Windows（PowerShell；`install.ps1` 的发布版本路径尚未在 Windows 机器上运行过）：
 
 ```powershell
-$tag = 'v0.3.11'
+$tag = 'v0.4.0'
 $base = "https://github.com/natgurlain/dsh-browser-agent/releases/download/$tag"
 irm "$base/install.ps1" -OutFile install.ps1; irm "$base/SHA256SUMS" -OutFile SHA256SUMS
 $want = (Select-String -Path SHA256SUMS -Pattern ' install\.ps1$').Line.Split(' ')[0]
@@ -110,7 +110,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 --release $tag
 同样的校验值也印在每个[发布版本](https://github.com/natgurlain/dsh-browser-agent/releases)的说明里。下面的简短形式不会先核对安装脚本本身；安装器下载的内容仍会被校验：
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.3.11/install.sh | bash -s -- --release v0.3.11
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.4.0/install.sh | bash -s -- --release v0.4.0
 ```
 
 `--release latest` 安装最新的发布版本，而不是指定的版本。`SHA256SUMS` 与文件来自同一个发布版本，因此它能发现损坏、截断或被替换的下载，但不能防范接管了仓库或发布流程的人所发布的版本；见 [RELEASING.md](RELEASING.md#what-verification-covers)。
@@ -126,12 +126,12 @@ curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-
 如果你想用 DSH 自己的插件命令安装，每个发布版本也单独附带了插件包和扩展构建：
 
 ```sh
-dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.3.11/dsh-browser-agent-plugin-v0.3.11.tgz
+dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.4.0/dsh-browser-agent-plugin-v0.4.0.tgz
 ```
 
 从 v0.3.5 起插件包名为 `@natgurlain/dsh-browser-agent`；v0.3.1 至 v0.3.4 为 `dsh-browser-agent`，更早是 `@natgurlain/dsh-bridge-browser`。如果你曾用这种方式安装过更早的版本，请先移除旧包，否则两者会注册同一个桥：`dsh plugin --profile web remove dsh-browser-agent`（或 `@natgurlain/dsh-bridge-browser`）。为旧包保存的设置可以在 checkout 中运行 `node scripts/migrate-bridge-name.mjs ~/.dsh web` 迁移过来（安装器会自动完成）；否则请在 DSH 的插件设置中重新保存。
 
-然后从同一个[发布页](https://github.com/natgurlain/dsh-browser-agent/releases)下载 `dsh-browser-chrome-v0.3.11.zip`（或 Firefox 的 zip），解压后在浏览器的扩展管理页用**加载已解压的扩展程序**加载，再打开侧边栏。这样安装的扩展还没有 token：它会显示一个短码，把它输入 DSH 中出现的卡片即可连接。如果使用 DeepSeek Harness 桌面应用，请使用上面的安装器：它会替你把插件注册到应用中。
+然后从同一个[发布页](https://github.com/natgurlain/dsh-browser-agent/releases)下载 `dsh-browser-chrome-v0.4.0.zip`（或 Firefox 的 zip），解压后在浏览器的扩展管理页用**加载已解压的扩展程序**加载，再打开侧边栏。这样安装的扩展还没有 token：它会显示一个短码，把它输入 DSH 中出现的卡片即可连接。如果使用 DeepSeek Harness 桌面应用，请使用上面的安装器：它会替你把插件注册到应用中。
 
 </details>
 
@@ -175,6 +175,25 @@ dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/rel
 点击、文本输入和滚动操作在指定文档中执行，支持跨域 iframe。Chrome 通过调试器执行原生键盘事件、光标位置插入、系统粘贴和文件上传。截图要求受控标签页处于活动状态且窗口聚焦，可以使用 `browser_follow_tab { activate: true }` 将页面切到前台。
 
 每次点击前都会对目标中心做命中测试；被其他元素遮挡的目标会以 `covered by <元素>` 拒绝，而不是点到上层元素。`browser_click { trusted: true }` 使用真实鼠标输入（Chrome）；对自定义元素的普通点击若没有任何可见效果，会自动用真实输入重试一次。侧栏中的**停止按钮**（或 Ctrl+Shift+K / ⌘⇧K；Firefox 为 Alt+Shift+K；可在浏览器扩展快捷键页面改绑）会取消待确认请求和正在执行的操作、撤销会话信任与开发者工具授权、关闭不受限访问、断开调试器，并在你点击「重新连接」前保持断开。代理控制的标签页显示 **AI** 徽标。
+
+### 两个浏览器：你的和智能体自己的
+
+智能体有两个浏览器，打开页面时说明用哪一个（`browser: "own"` 或 `browser: "user"`），之后该对话一直留在那里，直到它另行说明。
+
+| | 你的浏览器（`user`） | 智能体自己的（`own`） |
+|---|---|---|
+| 是什么 | 装有扩展的 Chrome、Brave 或 Firefox | 插件为单个对话启动的无窗口 Chrome 或 Chromium |
+| 登录状态 | 你的 | 没有：空白配置，用完即删 |
+| 适合 | 需要登录的页面、你想看着的页面 | 智能体自己构建并在 localhost 上提供的页面、测试、截图、无需登录的公开页面 |
+| 未说明时 | 其他网站（你的浏览器已连接时） | localhost 页面；你的浏览器未连接时则为全部页面 |
+
+- **每个对话有自己的浏览器**，与其子智能体共用，多个智能体互不干扰。空闲 15 分钟后关闭，最多同时运行 6 个。
+- **在你的浏览器中，智能体各用各的标签页。** 另一个对话的智能体正在使用的标签页不能被接管或关闭。
+- **页面被遮挡时仍继续绘制。** 智能体使用标签页期间，即使它在其他窗口后面或处于后台，也会全速绘制并可截图。
+- **遵循 DSH 的权限设置。** 使用 `auto` 预设时，浏览器中也由自动批准决定；完全访问且不询问时，浏览器也不询问。其他情况会询问；侧边栏关闭时，问题显示在 DSH 中。少数操作始终会询问。
+- **在服务器上**，通过 [dsh-remote](https://github.com/natgurlain/dsh-remote)：那里的智能体在服务器上有自己的浏览器（需要 Chrome 或 Chromium，也会找到 Playwright 的）。在你的电脑上运行 `dsh-remote share-browser <host>` 后，它们还可以通过同一 SSH 连接使用你的浏览器，卡片会注明主机名。它们无法访问你电脑上的文件和你电脑自己的 localhost 页面；服务器在 localhost 上提供的页面，在 dsh-remote 转发其端口后可在你的浏览器中打开。
+
+插件的 `ownBrowser` 设置包含 `enabled`、`executable`（默认自动查找）、`max` 和 `idleMinutes`。
 
 ### 可见性与控制
 
@@ -236,7 +255,7 @@ dsh plugin --profile web add https://github.com/natgurlain/dsh-browser-agent/rel
 更新时，在侧栏打开**设置 → 软件更新**。检查会把当前版本与 GitHub 上的最新发布版本比较，并给出一条用本机已有的安装器安装该版本的命令，例如：
 
 ```sh
-DSH_HOME="$HOME/.dsh" bash "$HOME/.dsh/dsh-browser/scripts/install.sh" --release v0.3.11
+DSH_HOME="$HOME/.dsh" bash "$HOME/.dsh/dsh-browser/scripts/install.sh" --release v0.4.0
 ```
 
 安装器选项：
@@ -270,13 +289,13 @@ Windows 请在 checkout 中运行 `.\scripts\install.ps1`。拉取或切换版�
 记录了安装位置的安装由本机已有的卸载器移除。否则，命令会获取与扩展自身版本一同发布的卸载器；它从该发布版本下载 `uninstall.mjs`，只有在其 SHA-256 与 `SHA256SUMS` 一致后才运行。macOS 或 Linux：
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.3.11/uninstall.sh | bash -s -- --release v0.3.11
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.4.0/uninstall.sh | bash -s -- --release v0.4.0
 ```
 
 Windows 请运行：
 
 ```powershell
-& { $ErrorActionPreference = 'Stop'; $d=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('dsh-browser-uninstall.'+[Guid]::NewGuid().ToString('N'))); try { $s=Join-Path $d.FullName 'uninstall.ps1'; Invoke-WebRequest -UseBasicParsing https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.3.11/uninstall.ps1 -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s --release v0.3.11 } finally { Remove-Item -LiteralPath $d.FullName -Recurse -Force } }
+& { $ErrorActionPreference = 'Stop'; $d=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('dsh-browser-uninstall.'+[Guid]::NewGuid().ToString('N'))); try { $s=Join-Path $d.FullName 'uninstall.ps1'; Invoke-WebRequest -UseBasicParsing https://github.com/natgurlain/dsh-browser-agent/releases/download/v0.4.0/uninstall.ps1 -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s --release v0.4.0 } finally { Remove-Item -LiteralPath $d.FullName -Recurse -Force } }
 ```
 
 在源码目录中运行 `bash scripts/uninstall.sh` 或 `.\scripts\uninstall.ps1`。

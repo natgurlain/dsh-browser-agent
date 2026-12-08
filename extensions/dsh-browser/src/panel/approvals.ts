@@ -58,9 +58,9 @@ export function approvalSessionToFocus(
   if (!connected || request?.sessionId === undefined || sessionChanging || request.sessionId === sessionId) {
     return undefined
   }
-  // MCP clients' external sessions and dev-loop reads for a coding session
+  // MCP clients' external sessions, another machine's conversations and dev-loop reads for a coding session
   // have no conversation the panel may open (or prompt).
-  if (request.requester !== undefined || request.devLoopFor !== undefined || isExternalSessionId(request.sessionId)) {
+  if (request.requester !== undefined || request.machine !== undefined || request.devLoopFor !== undefined || isExternalSessionId(request.sessionId)) {
     return undefined
   }
   return request.sessionId

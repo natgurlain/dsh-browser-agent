@@ -1561,6 +1561,25 @@ export function isExternalSessionId(sessionId: string | undefined): boolean {
   return typeof sessionId === 'string' && sessionId.startsWith(EXTERNAL_SESSION_PREFIX)
 }
 
+/** Prefix of the session ids a user's computer gives conversations of another machine (browser-relay.ts). */
+const REMOTE_SESSION_PREFIX = 'remote:'
+
+/** A conversation of another machine, as the user's computer knows it: never one of its own. */
+export function remoteSessionId(machine: string, sessionId: string): string {
+  return `${REMOTE_SESSION_PREFIX}${encodeURIComponent(machine)}:${sessionId}`
+}
+
+/** The machine a conversation runs on, when it is not this one. */
+export function machineOfSession(sessionId: string | undefined): string | undefined {
+  if (sessionId?.startsWith(REMOTE_SESSION_PREFIX) !== true) return undefined
+  const machine = sessionId.slice(REMOTE_SESSION_PREFIX.length).split(':', 1)[0]!
+  try {
+    return decodeURIComponent(machine)
+  } catch {
+    return machine
+  }
+}
+
 /** Longest requester label carried on the wire. */
 export const MAX_REQUESTER_LABEL = 64
 

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { ExternalRequesters } from '../src/background/external-requesters.ts'
+import { remoteSessionId } from '@natgurlain/dsh-browser-agent/src/protocol.ts'
+import { approvalSessionToFocus } from '../src/panel/approvals.ts'
+import { ExternalRequesters, hasNoConversationHere } from '../src/background/external-requesters.ts'
 import { APPROVAL_NOTIFICATION_COPY, approvalNotificationOptions } from '../src/background/approval-notifications.ts'
 import type { ApprovalPrompt, ApprovalRequest } from '../src/security/approval.ts'
 
@@ -24,6 +26,17 @@ describe('external requesters', () => {
     const requesters = new ExternalRequesters()
     requesters.note({ sessionId: 'mcp-2', requester: 'bad\nlabel' })
     expect(requesters.labelOf('mcp-2')).toBe('unknown MCP client')
+  })
+
+  it('names the other machine whose agent asks, and opens no conversation for it', () => {
+    const sessionId = remoteSessionId('jupyter', 'session-1')
+    const labelled = new ExternalRequesters().label(prompt, sessionId)
+    expect(labelled).toEqual({ ...prompt, machine: 'jupyter' })
+    expect(hasNoConversationHere(sessionId)).toBe(true)
+    expect(hasNoConversationHere('session-1')).toBe(false)
+    const request: ApprovalRequest = { ...labelled, id: 'a', sessionId }
+    expect(approvalSessionToFocus(request, null, false, true)).toBeUndefined()
+    expect(approvalNotificationOptions(request, { target: 'chrome', iconUrl: 'i.png', copy: APPROVAL_NOTIFICATION_COPY.en, minutes: 5 }).message).toMatch(/^\[jupyter\] Click/u)
   })
 
   it('names the client in the OS notification too', () => {

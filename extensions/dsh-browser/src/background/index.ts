@@ -173,7 +173,7 @@ import {
 } from './standing-work.ts'
 import { loadClientIdentity } from './client-identity.ts'
 import type { BridgeClientIdentity } from '@natgurlain/dsh-browser-agent/src/protocol.ts'
-import { ExternalRequesters, isExternalSessionId } from './external-requesters.ts'
+import { ExternalRequesters, hasNoConversationHere, isExternalSessionId } from './external-requesters.ts'
 import { chromeDevLoopBrowser, DevLoopController } from './dev-loop.ts'
 import {
   DEFAULT_SNAPSHOT_MAX_CHARS as DEVLOOP_MAX_CHARS,
@@ -1555,8 +1555,8 @@ function resumeFlowDeps(): ResumeFlowDeps {
       }
     },
     inject: async (sessionId, text) => {
-      // An MCP client's session has no DSH conversation to inform.
-      if (isExternalSessionId(sessionId)) return
+      // An MCP client's session, or one of another machine, has no DSH conversation here to inform.
+      if (hasNoConversationHere(sessionId)) return
       await gatewayRpc(BRIDGE_INJECT_BROWSER_SNAPSHOT_METHOD, { sessionId, snapshot: text, reason: 'resume' })
       const tabId = tabAffinity.getSessionTab(sessionId)?.tabId
       const url = tabId === undefined ? undefined : await chrome.tabs.get(tabId).then((tab) => tab.url, () => undefined)
@@ -2400,7 +2400,7 @@ function validSessionId(value: unknown): string | undefined {
 /** Refresh one session's recovery checkpoint from its actual controlled tab. */
 async function checkpointSessionPage(sessionValue: unknown): Promise<void> {
   const sessionId = validSessionId(sessionValue)
-  if (sessionId === undefined || isExternalSessionId(sessionId)) return
+  if (sessionId === undefined || hasNoConversationHere(sessionId)) return
   await Promise.all([affinityReady, pageSessionContexts.ready])
   const bound = tabAffinity.getSessionTab(sessionId)
   if (bound === undefined) return
@@ -2755,7 +2755,7 @@ async function taintAttachedSelection(sessionId: string, payload: unknown): Prom
 
 /** Capture the newly controlled tab and seed it into this session's next Agent step. */
 async function refreshFollowedPage(sessionId: string, tabId: number): Promise<void> {
-  if (isExternalSessionId(sessionId)) return
+  if (hasNoConversationHere(sessionId)) return
   activeFollowRefreshes.get(sessionId)?.controller.abort()
   const controller = new AbortController()
   const unrestrictedAccess = unrestrictedAccessEnabled()
@@ -3013,11 +3013,6 @@ chrome.runtime.onMessage.addListener((message: unknown, sender) => {
   return undefined
 })
 
-/**
- * Route one tool.call frame: tab resolution, fleet allowlists, the pause gate,
- * site policy, cards and the commit gate, then the dispatch path for its tool;
- * the answer (or a cancel / internal error) goes back as tool.result.
- */
 /** Whether another conversation's running turn works on this tab (a fleet's tabs are its parent's too). */
 function tabTakenByAnother(tabId: number, sessionId: string | undefined): boolean {
   const acting = new Set(actingTurns.sessions())
@@ -3025,6 +3020,11 @@ function tabTakenByAnother(tabId: number, sessionId: string | undefined): boolea
     && fleets.approvalSession(other) !== sessionId && fleets.approvalSession(sessionId) !== other)
 }
 
+/**
+ * Route one tool.call frame: tab resolution, fleet allowlists, the pause gate,
+ * site policy, cards and the commit gate, then the dispatch path for its tool;
+ * the answer (or a cancel / internal error) goes back as tool.result.
+ */
 function routeToolCall(call: ToolCall): void {
   if (bridge === null) return
   activeToolCalls.get(call.id)?.controller.abort()

@@ -220,6 +220,20 @@ tools read-only in a session tainted by web pages until the user clears it
 * **Managed policy** `disableAutoReview`: Auto approve is not offered; every
   card goes to the user.
 
+### DSH's permission preset
+
+A call carries whether its conversation works without asking in DSH (`tool.call.autoApprove`,
+`dsh-permissions.ts`): the `auto` preset, or a preset with full access and approval policy
+`never`. `never` alone does not count, because DSH pins it on subagents; a subagent follows its
+topmost conversation. The extension then treats Auto approve as on for that conversation, with the
+same reviewer and the same cards that always show.
+
+For an agent on another machine (`browser-relay.ts`) that machine says so, and answers the
+approvals and reviews of its own calls: the conversation, its messages and its model are there.
+The user's computer believes it on this, so sharing the browser with a host is the user's explicit
+choice in dsh-remote. What the user's computer decides itself: which tools a host may call (no
+uploads, no page watchers), and that a host opens only those localhost pages whose port is its own.
+
 ## 7. Timeline and audit
 
 Every action Auto approve passed is audited with decision `auto-approved`

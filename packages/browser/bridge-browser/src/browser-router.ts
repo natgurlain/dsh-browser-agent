@@ -8,6 +8,7 @@
  */
 
 import { BrowserChoices, CHOOSING_TOOLS, isLocalUrl } from './browser-choice.ts'
+import { notRelayed, portOf } from './browser-relay.ts'
 import { OwnBrowserError, type OwnBrowsers } from './own-browser.ts'
 import type { BridgeServerDeps, CallRoute, RelayedCall, ToolAnswerFrame } from './server.ts'
 
@@ -16,11 +17,19 @@ const OPENING_TOOLS: ReadonlySet<string> = new Set(['browser_open_tab', 'browser
 
 /** The user's browser on the computer that reached this host through dsh-remote. */
 export interface UserBrowserRelay {
-  /** That computer is connected and shares its browser. */
-  reachable(): boolean
-  /** Whether a page this machine serves on the port opens under the same address there. */
-  opensLocalPort(port: number): boolean
+  status(): Promise<UserBrowserStatus>
+  /** Whether a page this machine serves on the port opens under the same address there (a new one after a moment). */
+  opensLocalPort(port: number): Promise<boolean>
   send(call: RelayedCall, signal: AbortSignal): Promise<ToolAnswerFrame>
+}
+
+export interface UserBrowserStatus {
+  /** That computer is connected, shares its browser, and the browser runs. */
+  connected: boolean
+  /** Why it does not share its browser, when that is the reason. */
+  refused?: string
+  /** This machine's ports that open there under the same number. */
+  ports: number[]
 }
 
 export interface BrowserRouterDeps {
@@ -54,7 +63,8 @@ export class BrowserRouter {
 
   readonly route: NonNullable<BridgeServerDeps['routeCall']> = async ({ name, args, sessionId, boundToUser, userConnected }): Promise<CallRoute> => {
     const relay = this.deps.relay()
-    const relayed = !userConnected && relay?.reachable() === true
+    const there = userConnected ? undefined : await relay?.status()
+    const relayed = there?.connected === true
     const problem = await this.deps.own.unavailable()
     const decided = this.choices.decide({
       name, args, lineage: this.lineage(sessionId), boundToUser,
@@ -63,18 +73,16 @@ export class BrowserRouter {
     if (decided.browser === 'own') return this.toOwn(name, sessionId, decided.args)
     if (!relayed) {
       if (!userConnected && problem === undefined && !boundToUser) {
-        throw new Error('The user\'s browser is not connected. Open the page in your own browser instead: browser_open_tab with browser: "own". '
+        throw new Error(`The user\'s browser is not connected${there?.refused === undefined ? '' : `: ${there.refused}`}. Open the page in your own browser instead: browser_open_tab with browser: "own". `
           + 'If the page needs the user\'s login, ask them to open Chrome with the DSH extension.')
       }
       return { to: 'user', args: decided.args }
     }
-    if (RELAY_UNSUPPORTED.has(name)) {
-      throw new Error(`${name} does not work in the user's browser from this machine; it is on another computer.`)
-    }
+    const unsupported = notRelayed(name)
+    if (unsupported !== undefined) throw new Error(unsupported)
     if (CHOOSING_TOOLS.has(name) && isLocalUrl(decided.args.url)) {
       const url = new URL(decided.args.url as string)
-      const port = Number(url.port === '' ? (url.protocol === 'https:' ? 443 : 80) : url.port)
-      if (!relay!.opensLocalPort(port)) {
+      if (!await relay!.opensLocalPort(portOf(url.href))) {
         throw new Error(`${url.host} is a page on this machine, and the user's browser is on another computer. `
           + 'Open it in your own browser: browser_open_tab with browser: "own".')
       }
@@ -96,6 +104,3 @@ export class BrowserRouter {
     }
   }
 }
-
-/** Calls the other computer does not serve: they keep state or start work on the machine the agent is on. */
-const RELAY_UNSUPPORTED: ReadonlySet<string> = new Set(['browser_watch', 'browser_watches', 'browser_fanout', 'browser_fleet_release'])

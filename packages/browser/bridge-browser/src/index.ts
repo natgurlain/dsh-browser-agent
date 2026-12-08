@@ -81,6 +81,7 @@ import { mountLearning, type LearningMount } from './learning/index.ts'
 import { errorMessage } from './host-api.ts'
 import { filePairedExtensions, PAIRED_EXTENSIONS_FILE_NAME, PairingDesk, type PairedExtensions } from './pairing-host.ts'
 import { BrowserRouter } from './browser-router.ts'
+import { LINK_SERVICE, mountBrowserRelay, type PluginLinkLike, type RelayToUser } from './browser-relay.ts'
 import { OwnBrowsers, removeLeftProfiles, type OwnBrowserSettings } from './own-browser.ts'
 import { worksWithoutAsking, type PermissionPresetsLike } from './dsh-permissions.ts'
 import { mountTaintClearCommand, type TaintCommandRegistry } from './taint-command.ts'
@@ -132,7 +133,7 @@ const DEFAULT_DEFER_SESSION_CREATE = true
 const DEFAULT_BEACON = true
 
 /** Reported to MCP clients as the server version; manifest.spec checks it equals package.json's. */
-export const BRIDGE_PACKAGE_VERSION = '0.3.11'
+export const BRIDGE_PACKAGE_VERSION = '0.4.0'
 
 /** Instance metadata the discovery endpoints advertise for the extension's picker. */
 /** Agent sessions with a turn running now (`agent/status`): the `busy` discovery flag and the `turns` standing hint. */
@@ -465,7 +466,9 @@ function mountBridge(
     void removeLeftProfiles(dshHomePath(OWN_BROWSERS_DIR_NAME))
     return () => ownBrowsers.stop()
   }, 'bridge-browser: own browsers')
-  const router = new BrowserRouter({ own: ownBrowsers, relay: () => undefined, parentOf: (sessionId) => taint.parentOf(sessionId) })
+  // On a host reached through dsh-remote: the way to the browser on the user's computer.
+  let relay: RelayToUser | undefined
+  const router = new BrowserRouter({ own: ownBrowsers, relay: () => relay, parentOf: (sessionId) => taint.parentOf(sessionId) })
   // Known before the first call, so the developer tools are offered from the start of a conversation.
   let ownAvailable = false
 
@@ -474,6 +477,7 @@ function mountBridge(
     forgetAffinity: (sessionId) => {
       server.forgetSession(sessionId)
       router.choices.forget(sessionId)
+      relay?.tell('forget', sessionId)
       void ownBrowsers.close(sessionId)
     },
     wakeLimiter: { forget: (sessionId) => { wakeLimiter.forget(sessionId) } },
@@ -723,9 +727,30 @@ function mountBridge(
     }
   }, 'bridge-browser: pairing controls')
 
+  // dsh-remote connects this plugin with itself on the other machine, whenever it is there.
+  ctx.inject([LINK_SERVICE] as never, (linked: Context) => {
+    const link = optionalService<PluginLinkLike>(linked, LINK_SERVICE)
+    if (link === undefined) return
+    linked.effect(() => {
+      const mounted = mountBrowserRelay(link, {
+        server,
+        requestApproval: askTaintedCall,
+        review: (sessionId, action, signal) => autoReviewer.review(sessionId, action, signal),
+      })
+      relay = mounted.relay
+      ctx.logger.info(link.side === 'host'
+        ? 'browser bridge: agents here can use the user\'s browser on the computer connected through dsh-remote, if it shares it'
+        : 'browser bridge: serving the browser here to the hosts it is shared with in dsh-remote')
+      return () => { relay = undefined; mounted.dispose() }
+    }, 'bridge-browser: relay through dsh-remote')
+  })
+
   // `/browser-clear`: the user lifts a conversation's taint from DSH itself.
   ctx.effect(() => {
-    const dispose = mountTaintClearCommand(optionalService<TaintCommandRegistry>(ctx, 'commands'), taint, (sessionId) => { server.notifyTaintCleared(sessionId) })
+    const dispose = mountTaintClearCommand(optionalService<TaintCommandRegistry>(ctx, 'commands'), taint, (sessionId) => {
+      server.notifyTaintCleared(sessionId)
+      relay?.tell('cleared', sessionId)
+    })
     return async () => { await dispose?.() }
   }, 'bridge-browser: taint clear command')
 
@@ -845,7 +870,10 @@ function mountBridge(
   // authenticated connection is covered here so a reload cannot leave the
   // group missing until the next reconnect.
   syncDevToolsTools()
+  let unloaded = false
+  ctx.effect(() => () => { unloaded = true }, 'bridge-browser: unloaded')
   void ownBrowsers.unavailable().then((problem) => {
+    if (unloaded) return
     ownAvailable = problem === undefined
     if (problem !== undefined) ctx.logger.info(`browser bridge: no browsers of the agents' own: ${problem}`)
     else syncDevToolsTools()

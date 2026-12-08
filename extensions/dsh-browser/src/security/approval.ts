@@ -126,6 +126,8 @@ export interface ApprovalPrompt {
    * card; absent for DSH Agent sessions.
    */
   requester?: string
+  /** The other machine (an SSH host in dsh-remote) whose agent asks. Its conversation is not one the panel can open. */
+  machine?: string
   /**
    * A dev-loop read of a localhost tab on behalf of a linked DSH coding
    * session (its panel label). Shown on the card; the panel never switches to
