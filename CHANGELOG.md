@@ -3,6 +3,12 @@
 Each `## vX.Y.Z` section becomes the notes of that GitHub release
 (`scripts/package-release.mjs --notes`), followed by the SHA-256 digests of its assets.
 
+## v0.4.2
+
+- **Other plugins can ask whether your browser is connected**, for example to show it on a status
+  page: `ctx.get('browserAgentStatus').connected()` is true while the extension is connected. They
+  learn nothing else, neither tabs nor addresses. The extension itself is the same as in v0.4.1.
+
 ## v0.4.1
 
 Far fewer approval cards while an agent works on a page it serves itself, and none you cannot see.
