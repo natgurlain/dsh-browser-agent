@@ -8,7 +8,9 @@ import { defineConfig } from 'tsdown'
  */
 export default defineConfig({
   // browser-preset is the `browser` agent preset's row, loaded by URL.
-  entry: ['lib/types/index.js', 'lib/types/protocol.js', 'lib/types/browser-preset.js'],
+  // own-tools is shared by index and browser-preset (one list of tools for
+  // both); an entry of its own gives it a fixed file name.
+  entry: ['lib/types/index.js', 'lib/types/protocol.js', 'lib/types/browser-preset.js', 'lib/types/own-tools.js'],
   outDir: 'lib',
   format: ['esm'],
   platform: 'node',

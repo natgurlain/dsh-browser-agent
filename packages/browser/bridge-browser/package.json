@@ -64,10 +64,7 @@
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
-    "lib/index.js",
-    "lib/protocol.js",
-    "lib/client.js",
-    "lib/browser-preset.js",
+    "lib/*.js",
     "lib/types/**/*.d.ts",
     "extension",
     "cordis.patch.yml",

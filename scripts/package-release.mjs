@@ -24,7 +24,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, join, relative, resolve, sep } from 'node:path'
+import { basename, join, posix, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib'
 
@@ -52,6 +52,29 @@ function listFiles(dir) {
   }
   walk(dir)
   return files.sort()
+}
+
+/**
+ * Files a plugin tarball's modules import that the tarball does not hold (one
+ * missing file and DSH cannot load the plugin, while the checkout still works).
+ * @returns {string[]} `importer -> missing`, empty when the tarball is complete.
+ */
+export function missingImports(tarball) {
+  const tar = (...args) => {
+    const result = spawnSync('tar', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    if (result.status !== 0) throw new Error(`tar ${args[0]} failed: ${result.stderr || result.error}`)
+    return result.stdout
+  }
+  const names = new Set(tar('-tzf', tarball).split(/\r?\n/).filter(Boolean))
+  const missing = []
+  for (const name of names) {
+    if (!/^package\/lib\/[^/]+\.js$/.test(name)) continue
+    for (const [, path] of tar('-xzOf', tarball, name).matchAll(/(?:^|[;\s}])(?:from|import)\s*\(?\s*["'](\.\.?\/[^"']+\.js)["']/g)) {
+      const target = posix.join(posix.dirname(name), path)
+      if (!names.has(target)) missing.push(`${name} -> ${target}`)
+    }
+  }
+  return missing
 }
 
 /** The bootstrap scripts published next to the archives, under these exact names. */
@@ -344,6 +367,8 @@ async function main() {
     // Name by release tag so installers can find every asset from the tag alone.
     const tarball = join(options.out, names.bridge)
     renameSync(join(options.out, tarballs[0]), tarball)
+    const missing = missingImports(tarball)
+    if (missing.length) throw new Error(`the plugin package lacks files it imports: ${missing.join(', ')}`)
     console.log(`${tarballs[0]} -> ${basename(tarball)}`)
     assets.push(tarball)
   }

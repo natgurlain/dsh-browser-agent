@@ -8,7 +8,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { crc32, inflateRawSync } from 'node:zlib'
 import {
-  createTarGz, createZip, sourceEntries, stripManifestKey, writeChecksums, zipExtension,
+  createTarGz, createZip, missingImports, sourceEntries, stripManifestKey, writeChecksums, zipExtension,
 } from '../package-release.mjs'
 
 // Minimal reader: walk the central directory and inflate each entry.
@@ -133,4 +133,22 @@ test('the source archive holds the tracked files under one top-level directory',
   assert.equal(names.some(name => /(^|\/)(node_modules|dist|\.git)\//.test(name)), false)
   assert.equal(entries.find(entry => entry.name.endsWith('/scripts/install.sh')).mode, 0o755)
   assert.deepEqual(names, names.toSorted())
+})
+
+test('missingImports names a file the plugin imports but the package lacks', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-pack-'))
+  try {
+    mkdirSync(join(dir, 'package/lib'), { recursive: true })
+    writeFileSync(join(dir, 'package/lib/index.js'), 'import { a } from "./shared.js";\nimport fs from "node:fs";\nexport { a, fs };\n')
+    const pack = () => {
+      const file = join(dir, 'plugin.tgz')
+      assert.equal(spawnSync('tar', ['-czf', file, '-C', dir, 'package']).status, 0)
+      return missingImports(file)
+    }
+    assert.deepEqual(pack(), ['package/lib/index.js -> package/lib/shared.js'])
+    writeFileSync(join(dir, 'package/lib/shared.js'), 'export const a = 1\n')
+    assert.deepEqual(pack(), [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
