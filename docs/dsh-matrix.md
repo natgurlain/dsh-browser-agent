@@ -84,6 +84,7 @@ lockfile. Rows for releases other than the default need the npm registry.
 <!-- dsh-matrix:begin -->
 | DSH version | Target | Run (UTC) | Bridge commit | In `engines.dsh` | Install | check:runtime | Typecheck | Bridge unit tests | Extension unit tests | MCP shim tests | Bridge build | Runtime smoke | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.2.3-alpha.4 | pin | 2026-12-08 10:22 | 8d8522a | yes | not run | pass | pass | pass (798 passed, 6 skipped) | pass (1911 passed) | pass (17 passed) | pass | pass |  |
 | 0.2.2-rc.3 | next | 2026-11-15 20:40 | c4e594a | yes | pass | pass | pass | pass (622 passed) | pass (1277 passed) | pass (17 passed) | pass | pass |  |
 | 0.2.2-rc.2 | pin | 2026-11-15 20:37 | c4e594a | yes | not run | pass | pass | pass (622 passed) | pass (1277 passed) | pass (17 passed) | pass | pass |  |
 | 0.2.2-rc.1 | latest | 2026-11-15 20:38 | c4e594a | yes | pass | pass | pass | pass (622 passed) | pass (1277 passed) | pass (17 passed) | pass | pass | not published at 0.2.2-rc.1, removed from the copy: `@deepseek-ai/dsh-error`; smoke-runtime passed with a gap: DSH 0.2.2-rc.1 lacks archive-cleanup and continuation: continuation after the transport failure and the worktree cleanup wait, failure and retry were NOT exercised |
