@@ -134,6 +134,19 @@ function renderDetail(detail: ApprovalDetail): string | undefined {
 }
 
 /**
+ * Whether DSH's approval card may decide this request. A card forced only
+ * because the conversation read web content may: DSH asks the user there for
+ * such a conversation's shell commands already, and with the side panel
+ * closed the card would otherwise be nowhere the user looks. A site set to
+ * "Always ask" and strict mode are decided in the browser only, except in the
+ * agent's own browser, which has no panel.
+ */
+export function hostMayDecide(request: Pick<ApprovalRequest, 'forced' | 'forcedBy'>, ownBrowser = false): boolean {
+  if (request.forced !== true || ownBrowser) return true
+  return request.forcedBy !== undefined && request.forcedBy.length > 0 && request.forcedBy.every((cause) => cause === 'taint')
+}
+
+/**
  * The question put to dsh's approval service for one browser approval, with
  * the full payload verbatim (never truncated). `undefined` means the approval
  * may only be answered in the browser: it needs a browser permission prompt
@@ -141,11 +154,7 @@ function renderDetail(detail: ApprovalDetail): string | undefined {
  */
 export function hostApprovalReason(request: ApprovalRequest, ownBrowser = false): string | undefined {
   if (request.permission !== undefined) return undefined
-  // Site policy / taint / strict-mode cards are decided in the browser only:
-  // the Host-side answerer sits in the agent's own harness, which is exactly
-  // what a tainted session must not be able to approve through. The agent's own
-  // browser has no panel: there DSH's approval card is the user's only one.
-  if (request.forced === true && !ownBrowser) return undefined
+  if (!hostMayDecide(request, ownBrowser)) return undefined
   // A program series ("do the remaining N") is the user's own request from the
   // panel, and only the panel can show its rows.
   if (request.browserOnly === true) return undefined

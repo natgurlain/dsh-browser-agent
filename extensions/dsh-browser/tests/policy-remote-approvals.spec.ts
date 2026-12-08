@@ -34,6 +34,19 @@ describe('policy-forced cards outside the side panel', () => {
     vi.restoreAllMocks()
   })
 
+  it('forced only because the conversation read web content: DSH shows the card and its answer counts', async () => {
+    const tainted: ApprovalPrompt = { ...FORCED, forcedBy: ['taint'] }
+    expect(hostApprovalReason({ ...tainted, id: 'x' })).toContain('Tool: browser_clipboard')
+    const coordinator = new ApprovalCoordinator({ deliver: () => false, notify: () => {}, clearNotification: () => {}, resolved: () => {} })
+    const pending = coordinator.request(tainted, new AbortController().signal, 1)
+    const id = [...(coordinator as unknown as { pending: Map<string, unknown> }).pending.keys()][0]!
+    expect(coordinator.respondRemote(id, 'c'.repeat(64), 'allow-once')).toBe(false)
+    expect(coordinator.respondRemote(id, BINDING, 'allow-once')).toBe(true)
+    await expect(pending).resolves.toEqual({ status: 'decision', decision: 'allow-once' })
+    // A site the user set to "Always ask" stays in the browser, also together with taint.
+    expect(hostApprovalReason({ ...tainted, id: 'x', forcedBy: ['site-ask', 'taint'] })).toBeUndefined()
+  })
+
   it('are not forwarded to the Host and need a full review from a notification', () => {
     const request: ApprovalRequest = { ...FORCED, id: 'x' }
     expect(hostApprovalReason(request)).toBeUndefined()

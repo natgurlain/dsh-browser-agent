@@ -166,6 +166,11 @@ export interface PolicyRuntimeOptions {
 /** What one dispatched call touched, kept until its result is known. */
 interface CallRecord {
   targets?: CallPolicyTargets
+  /**
+   * The URL the call itself named (browser_open_tab, browser_navigate). Kept
+   * apart from `targets`, which the check of the page it landed on replaces.
+   */
+  destination?: string
   /** Every origin any policy evaluation of this call named (the landed page of a navigation included). */
   seen: Set<string>
   /** Whether some evaluation named a frame or destination (not just the top page). */
@@ -182,6 +187,7 @@ function newCallRecord(): CallRecord {
 
 function noteTargets(record: CallRecord, targets: CallPolicyTargets): void {
   record.targets = targets
+  record.destination ??= targets.destination
   for (const url of targets.urls ?? []) record.urls.add(url)
   if (targets.destination !== undefined) record.urls.add(targets.destination)
   for (const origin of targets.reads) record.seen.add(origin)
@@ -439,9 +445,21 @@ export class PolicyRuntime {
     return origin !== undefined && originTaintExempt(origin, this.exemption(sessionId), [url])
   }
 
-  /** Whether every origin is one of the user's own local pages (and there is at least one). */
-  allLocalPages(origins: readonly string[]): boolean {
-    return allLocalExempt(origins, this.exemption())
+  /**
+   * Whether every origin is one of the user's own local pages (and there is
+   * at least one): confirmed by the user, or opened by this session itself.
+   */
+  allLocalPages(origins: readonly string[], sessionId?: string): boolean {
+    return allLocalExempt(origins, this.exemption(sessionId))
+  }
+
+  /**
+   * Whether every origin is a loopback page at all, confirmed or not (never
+   * the DSH host's own UI, a stricter site rule, or with local pages off).
+   * Enough for Auto approve's reviewer to judge a script there, not to skip it.
+   */
+  allLoopbackPages(origins: readonly string[]): boolean {
+    return allLocalExempt(origins, { ...this.exemption(), loopbackScope: 'any' })
   }
 
   /** Trusted rules and always-allowed origins waiting for the user's one-time confirmation (keys). */
@@ -521,7 +539,7 @@ export class PolicyRuntime {
     if (!resultTaintsSession(call.name, true) || (!ok && !reachedPage)) return { exempt: false }
     if (this.taint.get(call.sessionId) === undefined) {
       // The agent opening its own dev server: trusted for this session before the result is judged.
-      if (ok && SESSION_LOOPBACK_TOOLS.has(call.name)) this.noteSessionOpened(call.sessionId, record?.targets?.destination)
+      if (ok && SESSION_LOOPBACK_TOOLS.has(call.name)) this.noteSessionOpened(call.sessionId, record?.destination)
       const exempt = this.exemptProvenance(call.sessionId, call.name, record, fallbackOrigin, after, facts)
       if (exempt !== undefined) {
         this.taint.noteExemptRead(call.sessionId, exempt.origins)

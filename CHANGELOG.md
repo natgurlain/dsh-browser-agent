@@ -3,6 +3,21 @@
 Each `## vX.Y.Z` section becomes the notes of that GitHub release
 (`scripts/package-release.mjs --notes`), followed by the SHA-256 digests of its assets.
 
+## v0.4.1
+
+Far fewer approval cards while an agent works on a page it serves itself, and none you cannot see.
+
+- **A local page the agent opened counts as its own again.** Opening `localhost` in your browser
+  marked the conversation as having read untrusted content, although it is exempt: the check of
+  the loaded page overwrote the address the agent had asked for. Shell commands, skills and later
+  scripts then asked for approval.
+- **Scripts on local pages go to the reviewer.** With Auto approve on, JavaScript on a local page
+  in your browser showed a card unless you had confirmed the address by hand. The reviewer now
+  judges it, and you are asked only when it objects.
+- **No hidden cards.** With the side panel closed, a card that was needed because the conversation
+  had read web content showed only in the browser, so DSH seemed to stop. DSH shows it now. Sites
+  set to *Always ask* and strict mode are still answered in the browser only.
+
 ## v0.4.0
 
 Agents get a browser of their own, and agents on a server can use yours.

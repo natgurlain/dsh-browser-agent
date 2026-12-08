@@ -876,6 +876,43 @@ describe('a loopback dev server the session opened itself', () => {
     expect(read(h, 'other', [DEV], { after: { top: DEV, frames: [DEV], opaque: false } })).toEqual({ exempt: false })
   })
 
+  it('is remembered although the page it landed on is checked again before the result (what the dispatcher does)', () => {
+    const h = harness({ taintLocalOrigins: [] })
+    const call = { id: 'open-1', name: 'browser_open_tab', args: { url: `${DEV}/` }, sessionId: 'dev' }
+    const hook = h.policy.hook(call.id, 'dev', false)
+    hook(call, { reads: [], acts: [], destination: `${DEV}/` })
+    // The landed page: judged as a snapshot, which names no destination.
+    hook({ ...call, name: 'browser_snapshot', args: {} }, { reads: [DEV], acts: [], pageOrigin: DEV, urls: [`${DEV}/`] })
+    expect(h.policy.recordResult(call, true)).toMatchObject({ exempt: true, local: true })
+    expect(h.policy.allLocalPages([DEV], 'dev')).toBe(true)
+    // A script there leaves the conversation clean too, so the next one is an ordinary step again.
+    const script = { id: 'eval-1', name: 'browser_console_eval', args: { expression: '1' }, sessionId: 'dev' }
+    expect(h.policy.recordResult(script, true, undefined, { top: DEV, frames: [DEV], opaque: false })).toMatchObject({ exempt: true, local: true })
+    expect(h.policy.get('dev')).toBeUndefined()
+    // Only for the conversation that opened it.
+    expect(h.policy.allLocalPages([DEV], 'other')).toBe(false)
+    expect(h.policy.allLocalPages([DEV])).toBe(false)
+  })
+
+  it('a redirect off the machine still taints', () => {
+    const h = harness({ taintLocalOrigins: [] })
+    const call = { id: 'open-2', name: 'browser_open_tab', args: { url: `${DEV}/` }, sessionId: 'dev' }
+    const hook = h.policy.hook(call.id, 'dev', false)
+    hook(call, { reads: [], acts: [], destination: `${DEV}/` })
+    hook({ ...call, name: 'browser_snapshot', args: {} }, { reads: ['https://evil.example'], acts: [], pageOrigin: 'https://evil.example', urls: ['https://evil.example/'] })
+    expect(h.policy.recordResult(call, true)).toEqual({ exempt: false })
+    expect(h.policy.get('dev')).toBeDefined()
+  })
+
+  it('any loopback page is enough for the reviewer to judge a script there, never the DSH host or a stricter rule', () => {
+    const h = harness({ taintLocalOrigins: [], siteRules: [{ pattern: 'localhost', rule: 'ask' }] }, { neverExemptOrigin: (o) => o === 'http://127.0.0.1:4000' })
+    expect(h.policy.allLoopbackPages([DEV])).toBe(true)
+    expect(h.policy.allLoopbackPages([DEV, 'https://ads.example'])).toBe(false)
+    expect(h.policy.allLoopbackPages(['http://127.0.0.1:4000'])).toBe(false)
+    expect(h.policy.allLoopbackPages(['http://localhost:5173'])).toBe(false)
+    expect(h.policy.allLoopbackPages([])).toBe(false)
+  })
+
   it('is not granted to a tainted session, to a failed open, or to a non-loopback URL', () => {
     const h = harness({ taintLocalOrigins: [] })
     read(h, 'web', ['https://evil.example'])

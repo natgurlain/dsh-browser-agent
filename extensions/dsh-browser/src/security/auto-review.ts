@@ -55,10 +55,12 @@ export interface AutoContext {
   args: Record<string, unknown>
   /**
    * Every origin the card names is one of the user's own local pages (the
-   * taint exemption's confirmed loopback origins): developer tools there may
-   * go through Auto approve.
+   * taint exemption's loopback origins: confirmed, or opened by this
+   * conversation itself): developer tools there may go through Auto approve.
    */
   localPage?: boolean
+  /** Every origin is a loopback page, confirmed or not: page scripts go to the reviewer, reads keep their card. */
+  loopbackPage?: boolean
   /** The agent's own browser, which holds no logins of the user's: developer tools there may go through Auto approve on any page. */
   ownBrowser?: boolean
 }
@@ -199,8 +201,9 @@ export function autoApprovePath(prompt: ApprovalPrompt, context: AutoContext): A
     if (prompt.forced === true && prompt.forcedBy?.includes('site-ask') === true) return { kind: 'card', reason: 'site-rule' }
     const tainted = prompt.forced === true && prompt.forcedBy?.includes('taint') === true
     const userOnly = prompt.userOnly === true || (prompt.perCallOnly === true && !tainted)
-    if ((context.localPage !== true && context.ownBrowser !== true) || userOnly || prompt.origins.length === 0) return { kind: 'card', reason: 'devtools' }
-    if (prompt.kind === 'read' && !tainted) return { kind: 'run' }
+    const trustedPlace = context.localPage === true || context.ownBrowser === true
+    if ((!trustedPlace && context.loopbackPage !== true) || userOnly || prompt.origins.length === 0) return { kind: 'card', reason: 'devtools' }
+    if (prompt.kind === 'read' && !tainted) return trustedPlace ? { kind: 'run' } : { kind: 'card', reason: 'devtools' }
     // The reviewer judges code only on its full text: none, or too long to show, keeps the card.
     return pageScriptText(context.tool, context.args) === undefined ? { kind: 'card', reason: 'devtools' } : { kind: 'review', reasons: tainted ? ['page-script', 'tainted'] : ['page-script'] }
   }

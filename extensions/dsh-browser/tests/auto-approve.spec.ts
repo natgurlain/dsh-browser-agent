@@ -137,12 +137,19 @@ describe('Auto approve: off, ordinary, consequential', () => {
     expect(autoApprovePath(elsewhere, ctx('browser_console_eval', { expression: '1' }, { on: false, ownBrowser: true }))).toEqual({ kind: 'card', reason: 'off' })
   })
 
+  it('a local page nobody confirmed: scripts are reviewed, developer-tools reads keep their card', () => {
+    const evaluate: ApprovalPrompt = { kind: 'action', action: 'browser_console_eval', summary: 'Run JS', origins: ['http://localhost:5173'], canTrust: false, devTools: true }
+    expect(autoApprovePath(evaluate, ctx('browser_console_eval', { expression: '1' }, { loopbackPage: true }))).toEqual({ kind: 'review', reasons: ['page-script'] })
+    const read: ApprovalPrompt = { ...evaluate, kind: 'read', action: 'browser_console_logs' }
+    expect(autoApprovePath(read, ctx('browser_console_logs', {}, { loopbackPage: true }))).toEqual({ kind: 'card', reason: 'devtools' })
+  })
+
   it('developer tools after the conversation read a page (the card the dispatcher really builds): reviewed, not asked', () => {
     const frames = [{ frameId: 0, parentFrameId: -1, url: 'http://127.0.0.1:5173/' }] as never
     const call = (name: string, args: Record<string, unknown>) => ({ id: 'c', name, args }) as never
     const forced = (name: string, args: Record<string, unknown>, causes: Array<'taint' | 'site-ask'>) => forcedApprovalPrompt(call(name, args), frames, ['why'], 'en', {}, causes)
     const script = { expression: 'document.title' }
-    for (const where of [{ ownBrowser: true }, { localPage: true }]) {
+    for (const where of [{ ownBrowser: true }, { localPage: true }, { loopbackPage: true }]) {
       const path = autoApprovePath(forced('browser_console_eval', script, ['taint']), ctx('browser_console_eval', script, where))
       expect(path).toEqual({ kind: 'review', reasons: ['page-script', 'tainted'] })
       expect(parseReviewAction(buildReviewAction(forced('browser_console_eval', script, ['taint']), 'browser_console_eval', script, { tainted: true }, ['page-script', 'tainted']))).toBeDefined()

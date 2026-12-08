@@ -2658,7 +2658,12 @@ async function autoApproveCard(prompt: ApprovalPrompt, options: AuthorizeOptions
     args,
     // Every origin the card names and every frame in the tab must be the user's own local page.
     ...ownBrowser === undefined ? {} : { ownBrowser: true },
-    ...prompt.devTools === true ? { localPage: policyRuntime.allLocalPages([...prompt.origins, ...prompt.tabOrigins ?? []]) && (prompt.tabOrigins?.length ?? 0) > 0 } : {},
+    ...prompt.devTools === true && (prompt.tabOrigins?.length ?? 0) > 0
+      ? {
+          localPage: policyRuntime.allLocalPages([...prompt.origins, ...prompt.tabOrigins ?? []], call?.sessionId ?? sessionId),
+          loopbackPage: policyRuntime.allLoopbackPages([...prompt.origins, ...prompt.tabOrigins ?? []]),
+        }
+      : {},
   })
   if (path.kind === 'card' || sessionId === undefined) return { kind: 'card' }
   const zh = getUiLocale() === 'zh'
