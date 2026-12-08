@@ -749,6 +749,9 @@ function mountBridge(
     }
   }, 'bridge-browser: pairing controls')
 
+  // For pages that show what works, such as dsh-health-check's.
+  ctx.provide('browserAgentStatus', { connected: () => server.userBrowserAround() })
+
   // dsh-remote connects this plugin with itself on the other machine, whenever it is there.
   ctx.inject([LINK_SERVICE] as never, (linked: Context) => {
     const link = optionalService<PluginLinkLike>(linked, LINK_SERVICE)
