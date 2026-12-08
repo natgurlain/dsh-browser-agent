@@ -2631,8 +2631,8 @@ interface AutoCall {
   onAuto?: (reviewed: boolean) => void
 }
 
-/** Longest a review RPC may take; the bridge answers "deny" after 8 s itself. */
-const AUTO_REVIEW_RPC_TIMEOUT_MS = 10_000
+/** Longest a review RPC may take; the bridge answers "deny" after 20 s itself. */
+const AUTO_REVIEW_RPC_TIMEOUT_MS = 22_000
 
 /**
  * Auto approve's decision for one card the ordinary flow would show

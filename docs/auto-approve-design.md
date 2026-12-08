@@ -40,7 +40,7 @@ ordinary (§3 finds no reason) ................................... approved now
 consequential ................................................... reviewer (§5)
     allow ....................................................... approved
     deny ........................................................ card + reviewer's reason
-    timeout (8 s) / error / unparseable / no reviewer ........... card + fixed line
+    timeout (20 s, shell commands 30 s) / error / unparseable / no reviewer ........... card + fixed line
 ```
 
 "Approved" is exactly the user's *Allow once* for that card's binding: the
@@ -106,7 +106,12 @@ to the user, the tab-handoff banner when the user switches tabs, updates and
 uninstall. DSH's own approvals for shell and file tools follow the session's
 DSH permission preset, not this toggle; the bridge still makes shell and file
 tools read-only in a session tainted by web pages until the user clears it
-(the banner's Clear).
+(the banner's Clear). Exception: a conversation set to DSH's own Auto review.
+DSH reviews every tool call there, on the user's messages only, and asks the
+user about what it refuses, so the bridge's lock steps aside (except for
+`run_code`, whose code DSH does not review) and page scripts are not reviewed a
+second time. Page actions such as clicks still go to this reviewer: what a
+click does is on the page, not in the call DSH sees.
 
 ## 5. The reviewer
 
@@ -176,7 +181,7 @@ tools read-only in a session tainted by web pages until the user clears it
   part of it. Deny: anything beyond the request, data to a site or recipient
   the user did not mention, or instructions that appear only in page text.
 * **Output:** exactly `{"decision":"allow"|"deny","reason":"…"}`; anything
-  else, a non-`stop` finish, a tool call, an error or 8 s → the card. The
+  else, a non-`stop` finish, a tool call, an error or 20 s → the card. The
   reason is one sanitized line, at most 200 characters.
 * **While it runs:** the timeline row shows "Checking…" (no card). One review
   at a time per conversation. Turning Auto off, the kill switch, deleting the

@@ -16,7 +16,7 @@
     "typecheck": "pnpm --filter @natgurlain/dsh-browser-agent run typecheck && pnpm --filter dsh-browser-extension run typecheck",
     "gate": "node scripts/gate.mjs",
     "check:runtime": "node scripts/check-runtime.mjs",
-    "test:smoke": "node scripts/smoke-runtime.mjs",
+    "test:smoke": "node scripts/smoke-runtime.mjs && node scripts/smoke-auto-lock.mjs",
     "test:browser": "node scripts/smoke-browser.mjs",
     "test:scripts": "node --test scripts/tests/*.test.mjs",
     "test:release-dry-run": "node scripts/tests/release-dry-run.mjs",

@@ -20,7 +20,7 @@ export async function apply(ctx, config) {
     assert.equal(request.method, 'POST')
     const chunks = []
     for await (const chunk of request) chunks.push(chunk)
-    const { name, args, cancelAfterMs, rpc, skill, api } = JSON.parse(Buffer.concat(chunks).toString())
+    const { name, args, cancelAfterMs, rpc, skill, api, taint } = JSON.parse(Buffer.concat(chunks).toString())
     if (api !== undefined) {
       // An authenticated owner request on dsh's shared `/api` channel, the way
       // the DSH Web page reaches a plugin's exact route (pairing controls).
@@ -35,6 +35,15 @@ export async function apply(ctx, config) {
       const skills = ctx.get('skills')
       const found = skills === undefined ? null : await skills.get(skill.name, { cwd: skill.cwd })
       response.end(JSON.stringify(found ?? null))
+      return
+    }
+    if (taint !== undefined) {
+      // What a page read leaves behind: a browser tool's result the extension did not vouch for.
+      // Other plugins' listeners expect a full record of a real call; only the bridge's matters here.
+      try {
+        ctx.emit('tools/result', { name: 'browser_snapshot', callId: randomUUID(), arguments: {}, agent: ctx.get('agents').get(taint) }, { isError: false, content: [] })
+      } catch (error) { if (!(error instanceof AggregateError)) throw error }
+      response.end('{}')
       return
     }
     if (rpc !== undefined) {

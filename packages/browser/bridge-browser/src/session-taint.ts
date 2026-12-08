@@ -38,6 +38,9 @@ interface Voucher {
  * tools — is denied with a message that tells the model how the user can lift
  * the restriction.
  *
+ * In a session set to DSH's Auto review none of this applies (except to
+ * `run_code`): DSH then reviews every call itself before it runs.
+ *
  * Lineage: taint follows subagents and forks both ways (see
  * {@link SessionTaintRegistry}). Any browser result taints, failed ones
  * included: error text can quote the page.
@@ -521,8 +524,34 @@ export interface SessionTaintOptions {
    * the user is asked as before, with the reviewer's reason on the card.
    */
   reviewShell?: (request: { sessionId: string; command: string; signal: AbortSignal }) => Promise<{ allowed: boolean; reason: string }>
+  /**
+   * Whether DSH's own Auto review judges every tool call of this agent before
+   * it runs ({@link hostAutoReviews}). The lock then steps aside: that reviewer
+   * takes instructions from the user's messages only, never from tool results,
+   * and puts what it refuses to the user. A second review, a second card and a
+   * list of switched-off tools on top only stopped the work.
+   */
+  hostReviews?: (agent: unknown) => boolean
   /** The session's current directory, which the file tools resolve relative paths against. */
   currentDirectory?: (agent: unknown) => string | undefined
+}
+
+/**
+ * DSH's tool that runs model-written JavaScript. Auto review judges the tools
+ * that code calls, not the code itself, so a tainted session keeps it locked.
+ */
+const UNREVIEWED_BY_HOST: ReadonlySet<string> = new Set(['run_code'])
+
+/**
+ * Whether DSH's Auto review is in force for this agent's session: the preset
+ * reads `auto` only while that reviewer is loaded. Anything unexpected: no.
+ * @param presets - DSH's permission-presets service, when the Host has one.
+ */
+export function hostAutoReviews(presets: unknown, agent: unknown): boolean {
+  const session = (agent as { session?: unknown } | undefined)?.session
+  const service = presets as { current?: (session: unknown) => unknown } | undefined
+  if (session === undefined || typeof service?.current !== 'function') return false
+  try { return service.current(session) === 'auto' } catch { return false }
 }
 
 /** The slice of a dsh Agent the taint guard reads. */
@@ -555,6 +584,7 @@ function linkFromHeader(registry: SessionTaintRegistry, agent: AgentLike | undef
  */
 export function installSessionTaint(ctx: Context, registry: SessionTaintRegistry, options: SessionTaintOptions = {}): () => void {
   const disposers: Array<() => void> = []
+  const reviewedByHost = (exec: GuardExec): boolean => !UNREVIEWED_BY_HOST.has(exec.name) && options.hostReviews?.(exec.agent) === true
   // Lineage: a subagent's header names its creator; a fork or child created
   // while another agent drives has that agent as its initiator.
   disposers.push(ctx.on('agent/created', (payload: { agent: AgentLike }) => {
@@ -589,7 +619,7 @@ export function installSessionTaint(ctx: Context, registry: SessionTaintRegistry
       if (decision.kind !== 'allow' && decision.kind !== 'ask') return decision
       const sessionId = String(exec.agent.id)
       linkFromHeader(registry, exec.agent)
-      if (!registry.isTainted(sessionId) || typeof exec.callId !== 'string') return decision
+      if (!registry.isTainted(sessionId) || typeof exec.callId !== 'string' || reviewedByHost(exec)) return decision
       const record = isRecord(exec.arguments) ? exec.arguments : {}
       // A wider sandbox for a page-steered command is never offered, and the user must see all of it.
       if (record.sandbox_permissions !== undefined) return decision
@@ -621,7 +651,7 @@ export function installSessionTaint(ctx: Context, registry: SessionTaintRegistry
     if (exec.agent === undefined) return undefined
     linkFromHeader(registry, exec.agent)
     const sessionId = String(exec.agent.id)
-    if (!registry.isTainted(sessionId)) return undefined
+    if (!registry.isTainted(sessionId) || reviewedByHost(exec)) return undefined
     const cause = registry.effective(sessionId)?.firstTool
     const cwd = exec.agent.session?.header?.cwd
     const workspace = typeof cwd === 'string' ? cwd : undefined

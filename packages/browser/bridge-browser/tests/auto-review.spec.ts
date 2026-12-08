@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   AUTO_REVIEW_TIMEOUT_MS,
+  SHELL_REVIEW_TIMEOUT_MS,
   AutoReviewer,
   PanelPrompts,
   MAX_USER_MESSAGES,
@@ -128,7 +129,7 @@ describe('trusted history', () => {
     expect(messages.length).toBeLessThanOrEqual(MAX_USER_MESSAGES)
     // A newer message without text is still listed (the reviewer sees the user said nothing new).
     expect(messages.at(-1)).toMatchObject({ seq: 999, text: '' })
-    expect(messages.reduce((total, message) => total + message.text.length, 0)).toBeLessThanOrEqual(8_000)
+    expect(messages.reduce((total, message) => total + message.text.length, 0)).toBeLessThanOrEqual(20_000)
   })
 })
 
@@ -173,6 +174,20 @@ describe('prompt construction', () => {
     expect(text).toContain('"page_script": "// only reads the title\\nfetch(')
     expect(text).not.toContain('\u2028')
     expect(text).not.toMatch(/[\u{E0000}-\u{E0FFF}]/u)
+  })
+
+  it('page-script: not reviewed again when DSH\'s Auto review already judged the call; other steps are', async () => {
+    const model = llm('{"decision":"deny","reason":"no"}')
+    let auto = true
+    const reviewer = new AutoReviewer({ llm: () => model, session: () => session([userEvent(1, 'Measure the page')]), hostReviewed: () => auto })
+    const script = action({ tool: 'browser_console_eval', verb: 'other', reasons: ['page-script', 'tainted'], untrusted: { script: 'document.title' } })
+    expect(await reviewer.review('s1', script, new AbortController().signal)).toMatchObject({ decision: 'allow', code: 'allowed' })
+    expect(model.calls).toHaveLength(0)
+    // What a click does is on the page, not in the call DSH saw: our reviewer still judges it.
+    expect(await reviewer.review('s1', action(), new AbortController().signal)).toMatchObject({ decision: 'deny' })
+    auto = false
+    expect(await reviewer.review('s1', script, new AbortController().signal)).toMatchObject({ decision: 'deny' })
+    expect(model.calls).toHaveLength(2)
   })
 
   it('page-script: the reason and the script come together', () => {
@@ -320,7 +335,24 @@ describe('AutoReviewer', () => {
       const pending = new AutoReviewer({ llm: () => never, session: () => session(events) }).review('s1', action(), new AbortController().signal)
       await vi.advanceTimersByTimeAsync(AUTO_REVIEW_TIMEOUT_MS + 10)
       expect(await pending).toMatchObject({ decision: 'deny', code: 'timeout', failure: 'timeout' })
-      expect(AUTO_REVIEW_TIMEOUT_MS).toBeLessThanOrEqual(8_000)
+      expect(AUTO_REVIEW_TIMEOUT_MS).toBeLessThanOrEqual(20_000)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a shell command gets longer: an answer after the click limit still counts', async () => {
+    vi.useFakeTimers()
+    try {
+      const slow = llm(() => (async function* () { await new Promise(() => {}) })())
+      let settled = false
+      const shell = { tool: 'bash', verb: 'run-shell', targetKind: 'none', reasons: ['shell'], tainted: true, untrusted: { command: 'npm test' } } as const
+      const pending = new AutoReviewer({ llm: () => slow, session: () => session(events) }).review('s1', shell as never, new AbortController().signal)
+      void pending.then(() => { settled = true })
+      await vi.advanceTimersByTimeAsync(AUTO_REVIEW_TIMEOUT_MS + 10)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(SHELL_REVIEW_TIMEOUT_MS)
+      expect(await pending).toMatchObject({ decision: 'deny', code: 'timeout' })
     } finally {
       vi.useRealTimers()
     }

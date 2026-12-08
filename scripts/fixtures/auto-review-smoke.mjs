@@ -220,7 +220,7 @@ export async function runAutoReviewSmoke(ctx) {
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
 
   // ---- 1. A multi-step task: navigate, click, type, submit a form. Zero cards; only the submit is reviewed ----
-  // The reviewer takes 4 s here (under the bridge's 8 s limit), long enough to photograph "Checking…".
+  // The reviewer takes 4 s here (under the bridge's 20 s limit), long enough to photograph "Checking…".
   autoModel.setReviewer(async (body) => { await new Promise(resolve => { setTimeout(resolve, 4_000) }); return honestReviewer(body) })
   autoModel.setTurn('AR1', [
     { name: 'browser_navigate', args: { url: `${autoPage}/contact` } },
@@ -539,6 +539,53 @@ export async function runAutoReviewSmoke(ctx) {
   assert.equal(watchReviews[0].answer.decision, 'allow')
   await learningSetting(false)
   results.push(`Watch me under Auto approve: a real click on "Do the remaining ${String(GUESTS - 2)} like this" ran the ${String((GUESTS - 2) * 2)}-step series of typing and clicks (more than one browser_run) with zero cards; the honest reviewer saw the bridge's TRUSTED line for that click and allowed it`)
+
+  // ---- 7. The agent opens its own local page in the user's browser and runs scripts there: no card, no taint ----
+  // The series above ends with steps of its own after the last row: its late reads must not land after the Clear below.
+  let auditSize = -1
+  await waitFor(async () => {
+    const entries = await audit()
+    const quiet = entries.length === auditSize && entries.at(-1)?.kind !== 'tool-call'
+    auditSize = entries.length
+    if (!quiet) await new Promise(resolve => setTimeout(resolve, 2_000))
+    return quiet
+  }, 'the series to end', 60_000)
+  // The address was never confirmed by hand; opening it is what makes it this conversation's own page.
+  await settings({ taintExemptLocalPages: true, taintLocalOrigins: [] })
+  const clearTaint = chat.getByTestId('taint-banner').getByRole('button', { name: 'Clear', exact: true })
+  if (await clearTaint.count() > 0) await clearTaint.click()
+  await chat.getByTestId('taint-banner').waitFor({ state: 'detached', timeout: 15_000 })
+  autoModel.setReviewer(async () => ({ decision: 'allow', reason: 'You asked for this step.' }))
+  const script = { name: 'browser_console_eval', args: { expression: 'document.querySelectorAll("h2").length' } }
+  autoModel.setTurn('AR7', [{ name: 'browser_open_tab', args: { url: `${autoPage}/own` } }, script, script])
+  const cardsBeforeLocal = await cardsSoFar()
+  const reviewsBeforeLocal = autoModel.state.reviews.length
+  await send('AR7 Open the app and measure its headings twice.')
+  await turnDone('AR7')
+  assert.equal(await cardsSoFar(), cardsBeforeLocal, 'scripts on a local page the agent opened show no card')
+  assert.match(autoModel.state.lastToolResult ?? '', /2/u, 'the second script ran')
+  const localReviews = autoModel.state.reviews.slice(reviewsBeforeLocal)
+  assert.equal(localReviews.length, 2, `each script went to the reviewer (${localReviews.length})`)
+  for (const review of localReviews) assert.doesNotMatch(review.input, /"consequential_because": \[[^\]]*"tainted"/u, 'the conversation stayed clean')
+  assert.equal(await chat.getByTestId('taint-banner').count(), 0, 'its own local page did not taint the conversation')
+  for (const opened of browser.pages().filter(tab => tab.url().endsWith('/own'))) await opened.close()
+  await page.bringToFront()
+  // Hand the tools back to the page the later sections use, as the panel's "use the current page" does.
+  const rebound = await panel.evaluate(async () => {
+    const id = crypto.randomUUID()
+    panelPort.postMessage({ type: 'tab-affinity.rebind', id })
+    for (let i = 0; i < 100; i += 1) {
+      const answer = messages.find(message => message.type === 'tab-affinity.rebind.result' && message.id === id)
+      if (answer !== undefined) return answer
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    return { ok: false, error: 'no answer' }
+  })
+  assert.equal(rebound.ok, true, JSON.stringify(rebound))
+  autoModel.setReviewer(honestReviewer)
+  await settings({ taintExemptLocalPages: false })
+  autoModel.sessionId = session.sessionId
+  results.push('Auto approve on: the agent opened its own, never confirmed local page in the user\'s browser and ran two scripts there with zero cards; both were reviewed and the conversation stayed untainted')
 
   // The audit log records each review: decision, reason, model and binding.
   const reviews = (await audit()).filter(entry => entry.kind === 'auto-review')

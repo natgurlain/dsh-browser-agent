@@ -17,6 +17,14 @@ Far fewer approval cards while an agent works on a page it serves itself, and no
 - **No hidden cards.** With the side panel closed, a card that was needed because the conversation
   had read web content showed only in the browser, so DSH seemed to stop. DSH shows it now. Sites
   set to *Always ask* and strict mode are still answered in the browser only.
+- **In a conversation set to Auto review, the lock after reading a web page is gone.** DSH already
+  reviews every tool call there. The plugin still switched off subagents, messages to them, skills
+  and other plugins' tools, and reviewed each shell command a second time, so one command could ask
+  twice. Now DSH's review is the only one, and page scripts it let through are not reviewed again.
+  Only `run_code` stays locked, because DSH does not review the code itself. In the other permission
+  modes the lock works as before.
+- **More time for the reviewer** (20 s instead of 8, shell commands 30 s): with a local model on a
+  busy computer, ordinary steps turned into cards because the reviewer had not answered yet.
 
 ## v0.4.0
 

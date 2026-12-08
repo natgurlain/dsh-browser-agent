@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import { installSessionTaint, SessionTaintRegistry, workspaceWriteDenial } from '../src/session-taint.ts'
+import { hostAutoReviews, installSessionTaint, SessionTaintRegistry, workspaceWriteDenial } from '../src/session-taint.ts'
 
 type Exec = { name: string; callId?: string; arguments?: unknown; agent?: { id: unknown; session?: { header?: { cwd?: unknown } } } }
 
@@ -176,5 +176,37 @@ describe('Auto approve for a tainted session\'s shell commands', () => {
     expect(await run({ name: 'bash', callId: 'w2', arguments: { command: 'x'.repeat(4001) }, agent })).toMatch(/not run/)
     expect(review).not.toHaveBeenCalled()
     expect(askUser).not.toHaveBeenCalled()
+  })
+})
+
+describe('a conversation set to DSH\'s Auto review', () => {
+  function setup(preset: () => unknown) {
+    const registry = new SessionTaintRegistry()
+    const askUser = vi.fn(async () => 'rejected')
+    const reviewShell = vi.fn(async () => ({ allowed: false, reason: 'no' }))
+    const { ctx, run } = fakeContext()
+    installSessionTaint(ctx, registry, { askUser, reviewShell, hostReviews: (agent) => hostAutoReviews({ current: preset }, agent) })
+    registry.mark('s1', 'browser_console_eval')
+    return { askUser, reviewShell, run, agent: { id: 's1', session: { header: { cwd: workspace() } } } }
+  }
+
+  it('keeps every tool DSH reviews, with no second review or card', async () => {
+    const { askUser, reviewShell, run, agent } = setup(() => 'auto')
+    for (const name of ['bash', 'subagent', 'send_message', 'skill', 'apply_patch', 'context_graph', 'web_fetch', 'job_output', 'mcp__x__y']) {
+      expect(await run({ name, callId: name, arguments: { command: 'gh pr create' }, agent }), name).toBeUndefined()
+    }
+    expect(reviewShell).not.toHaveBeenCalled()
+    expect(askUser).not.toHaveBeenCalled()
+    // DSH reviews the tools run_code calls, not the code: it stays locked.
+    expect(await run({ name: 'run_code', callId: 'r', arguments: {}, agent })).toMatch(/disabled/)
+  })
+
+  it('keeps the lock in every other mode, and when the mode cannot be read', async () => {
+    for (const preset of [() => 'workspace-write', () => 'danger-full-access', () => 'custom', () => { throw new Error('gone') }]) {
+      const { run, agent } = setup(preset)
+      expect(await run({ name: 'send_message', callId: 'm', arguments: {}, agent })).toMatch(/disabled/)
+    }
+    expect(hostAutoReviews(undefined, { session: {} })).toBe(false)
+    expect(hostAutoReviews({ current: () => 'auto' }, undefined)).toBe(false)
   })
 })

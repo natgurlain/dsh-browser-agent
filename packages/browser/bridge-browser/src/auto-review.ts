@@ -36,7 +36,12 @@ declare module '@deepseek-ai/dsh-llm' {
 /** The request purpose reviews carry (model-hidden transport metadata). */
 export const AUTO_REVIEW_PURPOSE = 'browser-auto-review'
 /** How long one review may take before the card is shown instead. */
-export const AUTO_REVIEW_TIMEOUT_MS = 8_000
+export const AUTO_REVIEW_TIMEOUT_MS = 20_000
+/**
+ * The same for a shell command: no browser call waits on it with a deadline of
+ * its own, and a local model on a busy machine needs longer than a click may take.
+ */
+export const SHELL_REVIEW_TIMEOUT_MS = 30_000
 /** Newest user messages the reviewer sees. */
 export const MAX_USER_MESSAGES = 12
 /** Longest single user message the reviewer sees (the newest part is kept). */
@@ -363,6 +368,11 @@ export interface ReviewerHost {
    * (not by this bridge, not a subagent), where the user types in DSH.
    */
   allPromptsCount?(sessionId: string): boolean
+  /**
+   * Whether DSH's own Auto review judged this session's tool call before it
+   * ran. A page script is whole in that call, so it is not reviewed again.
+   */
+  hostReviewed?(sessionId: string): boolean
 }
 
 /**
@@ -497,6 +507,10 @@ export class AutoReviewer {
     const started = now()
     const card = (reason: string, code: ReviewCode, extra: Partial<ReviewRecord> = {}): ReviewRecord => ({ decision: 'deny', reason, code, latencyMs: Math.max(0, now() - started), ...extra })
     if (signal.aborted) return card('The review was cancelled.', 'cancelled', { failure: 'cancelled' })
+    if (this.options.enabled !== false && action.reasons.includes('page-script')
+      && action.reasons.every((reason) => reason === 'page-script' || reason === 'tainted') && this.host.hostReviewed?.(sessionId) === true) {
+      return { decision: 'allow', reason: 'DSH\'s Auto review already checked this script.', code: 'allowed', latencyMs: 0 }
+    }
     const llm = this.host.llm()
     const session = this.host.session(sessionId)
     if (this.options.enabled === false) return card('The reviewer is turned off on this DSH host.', 'unavailable', { failure: 'disabled' })
@@ -511,7 +525,7 @@ export class AutoReviewer {
       return card('Your messages could not be read for the review.', 'failed', { model, failure: errorText(error) })
     }
     const timeout = new AbortController()
-    const timer = setTimeout(() => { timeout.abort(new Error('timeout')) }, this.options.timeoutMs ?? AUTO_REVIEW_TIMEOUT_MS)
+    const timer = setTimeout(() => { timeout.abort(new Error('timeout')) }, this.options.timeoutMs ?? (action.verb === 'run-shell' ? SHELL_REVIEW_TIMEOUT_MS : AUTO_REVIEW_TIMEOUT_MS))
     const combined = AbortSignal.any([signal, timeout.signal])
     try {
       const text = await abortable(readReviewText(llm.stream({

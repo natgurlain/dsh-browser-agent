@@ -65,7 +65,7 @@ import { createSessionPurger } from './session-purge.ts'
 import { createKillSwitchHandler, createSessionForgetter, createSnapshotInjector } from './bridge-hooks.ts'
 import { generateToken, installedTokenMismatch, resolveToken, syncInstalledExtensionToken, writeTokenFile } from './token.ts'
 import { withBridgePolicy } from './bridge-policy.ts'
-import { installSessionTaint, SessionTaintRegistry, withTaintMethods } from './session-taint.ts'
+import { hostAutoReviews, installSessionTaint, SessionTaintRegistry, withTaintMethods } from './session-taint.ts'
 import { fileSessionLedger, type SessionLedger } from './session-ledger.ts'
 import {
   createRemoteHostApi,
@@ -427,9 +427,12 @@ function mountBridge(
       return isLlmLike(llm) ? llm : undefined
     },
     session: (sessionId) => (ctx.agents.get(sessionId as Parameters<typeof ctx.agents.get>[0]) as { session?: unknown } | undefined)?.session,
+    hostReviewed: (sessionId) => hostAutoReviews(ctx.get('permissionPresets' as never), ctx.agents.get(sessionId as Parameters<typeof ctx.agents.get>[0])),
   }, { enabled: resolved.autoReview })
   ctx.effect(() => installSessionTaint(ctx, taint, {
     askUser: askTaintedCall,
+    // A conversation set to Auto review: DSH judges every call itself, so the lock steps aside.
+    hostReviews: (agent) => hostAutoReviews(ctx.get('permissionPresets' as never), agent),
     // A shell command DSH would already run without asking (the user's preset) goes to the reviewer
     // first; the user is asked only when it objects, fails or times out.
     reviewShell: async ({ sessionId, command, signal }) => {
