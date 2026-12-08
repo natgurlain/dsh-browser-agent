@@ -1739,14 +1739,16 @@ try {
   // A conversation that read web content, its script refused by the reviewer, no panel open:
   // DSH shows the card (it used to wait in the browser only, so DSH seemed to stop).
   autoModel.setReviewer(async () => ({ decision: 'deny', reason: 'Not asked for.' }))
-  autoModel.setTurn('AR8', [{ name: 'browser_snapshot', args: {} }, { name: 'browser_console_eval', args: { expression: 'window.executed++' } }])
+  autoModel.setTurn('AR8', [{ name: 'browser_open_tab', args: { url: `${origin}/reliability?closed-panel` } }, { name: 'browser_snapshot', args: {} }, { name: 'browser_console_eval', args: { expression: 'window.executed++' } }])
   const seenNotifications = await currentWorker().evaluate(() => globalThis.smokeNotifications.length)
   await hostRpc('session', 'prompt', { requestId: randomUUID(), sessionId: autoModel.sessionId, mode: 'queue', content: [{ type: 'text', text: 'AR8 Read the page and run the script.' }] })
-  const hidden = await waitFor(() => currentWorker().evaluate(index => globalThis.smokeNotifications[index], seenNotifications), 'the forced approval', 60_000)
-  const asked = await waitFor(async () => JSON.stringify(await hostRpc('session', 'events', {
+  const autoHistory = async () => JSON.stringify(await hostRpc('session', 'events', {
     address: { kind: 'session', sessionId: autoModel.sessionId },
     beforeSeq: (await hostRpc('session', 'state', { sessionId: autoModel.sessionId })).cursor + 1,
-  })).match(/approval\/asked[^]*?browser_console_eval[^]*?has read untrusted page content/u)?.[0], 'DSH asks for the forced card', 30_000)
+  }))
+  const hidden = await waitFor(() => currentWorker().evaluate(index => globalThis.smokeNotifications[index], seenNotifications), 'the forced approval', 60_000)
+    .catch(async error => { throw new Error(`no forced approval; the conversation ends with: ${(await autoHistory()).slice(-4_000)}`, { cause: error }) })
+  const asked = await waitFor(async () => (await autoHistory()).match(/approval\/asked[^]*?browser_console_eval[^]*?has read untrusted page content/u)?.[0], 'DSH asks for the forced card', 30_000)
   assert.match(asked, /the side panel is closed/u)
   if (dispatchable) {
     await currentWorker().evaluate(id => chrome.notifications.onButtonClicked.dispatch(id, 1), hidden.id)
