@@ -369,6 +369,10 @@ try {
     // the proxy and the outage would end early; the restarted host at the end
     // of this smoke runs with the beacon on, which is how it is found.
     '    beacon: false',
+    // This smoke is about the user's browser. With browsers of the agents' own
+    // the browser tools stay registered while it is disconnected, and the
+    // steps below read the connection from them.
+    '    ownBrowser:', '      enabled: false',
     '- id: tool-registry-native', '  disabled: false',
     '- id: tool-registry-ptc', '  disabled: true',
     '- id: agent-default-model', '  config:',
