@@ -3,6 +3,16 @@
 Each `## vX.Y.Z` section becomes the notes of that GitHub release
 (`scripts/package-release.mjs --notes`), followed by the SHA-256 digests of its assets.
 
+## v0.4.4
+
+A subagent's browser question can now reach you.
+
+- **With [dsh-approvals-relay](https://github.com/natgurlain/dsh-approvals-relay) installed**, a
+  subagent's browser step that needs your answer shows as DSH's own card in the conversation that
+  started it (Allow once or Reject), when the side panel is closed. Before, DSH runs subagents with
+  approvals set to never, so the step was refused with "No browser side panel was available".
+  Without the relay, or while that conversation is idle, nothing changes.
+
 ## v0.4.3
 
 Subagents that test a page they serve themselves get on with it again.
