@@ -387,3 +387,8 @@ Chrome 本机使用无需配置：安装器会把桥接 token 放到已安装的
 | <img src="https://github.com/natgurlain/dsh-remote/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-remote**](https://github.com/natgurlain/dsh-remote) | 通过 SSH 在远程机器上工作；密钥和模型留在本机 |
 | <img src="https://github.com/natgurlain/dsh-free-web-search/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-free-web-search**](https://github.com/natgurlain/dsh-free-web-search) | 无需付费搜索 API 的 `web_search` |
 | <img src="https://github.com/natgurlain/dsh-prompt-improver/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-prompt-improver**](https://github.com/natgurlain/dsh-prompt-improver) | 输入框里的“改进”按钮，结合项目文件改写你的草稿 |
+| <img src="https://github.com/natgurlain/dsh-token-usage/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-token-usage**](https://github.com/natgurlain/dsh-token-usage) | 按天、模型、项目和会话统计 token，并在设置里显示图表 |
+| <img src="https://github.com/natgurlain/dsh-self-context/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-self-context**](https://github.com/natgurlain/dsh-self-context) | 智能体维护一张工作图并折叠已完成的步骤，长任务也能放进上下文 |
+| <img src="https://github.com/natgurlain/dsh-code-checker/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-code-checker**](https://github.com/natgurlain/dsh-code-checker) | 编辑之后立即让智能体看到这次编辑带来的类型错误和缺失的导入 |
+| <img src="https://github.com/natgurlain/dsh-health-check/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-health-check**](https://github.com/natgurlain/dsh-health-check) | 一个页面显示模型、插件、SSH 主机和浏览器是否正常 |
+| <img src="https://github.com/natgurlain/dsh-backup-model/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-backup-model**](https://github.com/natgurlain/dsh-backup-model) | 模型服务器连不上时，请求改发到你选定的模型 |
