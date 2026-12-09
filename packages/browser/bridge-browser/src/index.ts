@@ -146,7 +146,7 @@ const DEFAULT_DEFER_SESSION_CREATE = true
 const DEFAULT_BEACON = true
 
 /** Reported to MCP clients as the server version; manifest.spec checks it equals package.json's. */
-export const BRIDGE_PACKAGE_VERSION = '0.4.2'
+export const BRIDGE_PACKAGE_VERSION = '0.4.3'
 
 /** Instance metadata the discovery endpoints advertise for the extension's picker. */
 /** Agent sessions with a turn running now (`agent/status`): the `busy` discovery flag and the `turns` standing hint. */

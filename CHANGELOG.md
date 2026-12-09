@@ -3,6 +3,21 @@
 Each `## vX.Y.Z` section becomes the notes of that GitHub release
 (`scripts/package-release.mjs --notes`), followed by the SHA-256 digests of its assets.
 
+## v0.4.3
+
+Subagents that test a page they serve themselves get on with it again.
+
+- **A program no longer marks the conversation as having read web content.** Every `browser_run`
+  did, even one that only clicked on the agent's own local page: its approval answer is fixed text,
+  but did not say so, so DSH counted it as page content. The mark spread to the agent that started
+  the subagent and from there to every subagent it started later, so their typing, key presses and
+  page scripts each needed a check or a card. A subagent cannot show you a card, so when the check
+  did not answer in time the step was refused.
+- **The full tab list (`details: true`) leaves a conversation clean** when every tab is one of its
+  own local pages or the browser's empty tab. Another site in the list still counts as read.
+- **More time for the reviewer** (45 s instead of 20, shell commands 60 s): a local model that is
+  also answering a conversation and its subagents missed about one check in twenty.
+
 ## v0.4.2
 
 - **Other plugins can ask whether your browser is connected**, for example to show it on a status
