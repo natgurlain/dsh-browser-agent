@@ -35,13 +35,19 @@ declare module '@deepseek-ai/dsh-llm' {
 
 /** The request purpose reviews carry (model-hidden transport metadata). */
 export const AUTO_REVIEW_PURPOSE = 'browser-auto-review'
-/** How long one review may take before the card is shown instead. */
-export const AUTO_REVIEW_TIMEOUT_MS = 20_000
+/**
+ * How long one review may take before the card is shown instead. Long enough
+ * for a local model that is also answering the conversation and its
+ * subagents: at 20 s such a model missed about one review in twenty, and a
+ * subagent, which cannot show a card, then had its step refused. Well inside
+ * a browser call's own limit (90 s by default).
+ */
+export const AUTO_REVIEW_TIMEOUT_MS = 45_000
 /**
  * The same for a shell command: no browser call waits on it with a deadline of
- * its own, and a local model on a busy machine needs longer than a click may take.
+ * its own, so it may take longer still.
  */
-export const SHELL_REVIEW_TIMEOUT_MS = 30_000
+export const SHELL_REVIEW_TIMEOUT_MS = 60_000
 /** Newest user messages the reviewer sees. */
 export const MAX_USER_MESSAGES = 12
 /** Longest single user message the reviewer sees (the newest part is kept). */

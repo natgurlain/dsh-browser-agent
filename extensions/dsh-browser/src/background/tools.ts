@@ -1882,6 +1882,23 @@ async function dispatchTabManagementTool(
       context.policy?.(call, { reads: shown, acts: [] })
       return { ok: true, result: { text: wrapUntrustedContent(text, budget.maxChars) } }
     }
+    // The full listing: when every title and address shown comes from a web page, the
+    // policy layer judges the result on those origins, as for the default listing (a
+    // conversation's own local pages then leave it clean). A tab that is not a web page
+    // shows nothing a page wrote only while its title is empty or its own address (the
+    // empty tab a browser starts with); any other title there has no origin to vouch for,
+    // and the result taints.
+    const shownTabs = records.filter((record) => record.url !== TAB_HIDDEN)
+    const origins = shownTabs.flatMap((record) => {
+      const origin = originFromUrl(record.url)
+      if (origin !== undefined) return [origin]
+      return record.title === '' || record.title === record.url ? [] : [undefined]
+    })
+    if (origins.every((origin) => origin !== undefined)) {
+      const reads = [...new Set(origins as string[])]
+      if (reads.length === 0) return { ok: true, result: { text: JSON.stringify({ tabs: records }, null, 2) }, pageFree: true }
+      context.policy?.(call, { reads, acts: [] })
+    }
     return {
       ok: true,
       result: { text: wrapUntrustedContent(JSON.stringify({ tabs: records }, null, 2), budget.maxChars) },

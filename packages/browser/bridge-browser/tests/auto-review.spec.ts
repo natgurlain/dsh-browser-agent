@@ -335,7 +335,8 @@ describe('AutoReviewer', () => {
       const pending = new AutoReviewer({ llm: () => never, session: () => session(events) }).review('s1', action(), new AbortController().signal)
       await vi.advanceTimersByTimeAsync(AUTO_REVIEW_TIMEOUT_MS + 10)
       expect(await pending).toMatchObject({ decision: 'deny', code: 'timeout', failure: 'timeout' })
-      expect(AUTO_REVIEW_TIMEOUT_MS).toBeLessThanOrEqual(20_000)
+      // Inside a browser call's default limit (90 s), with room for the card after it.
+      expect(AUTO_REVIEW_TIMEOUT_MS).toBeLessThanOrEqual(45_000)
     } finally {
       vi.useRealTimers()
     }

@@ -40,7 +40,7 @@ ordinary (§3 finds no reason) ................................... approved now
 consequential ................................................... reviewer (§5)
     allow ....................................................... approved
     deny ........................................................ card + reviewer's reason
-    timeout (20 s, shell commands 30 s) / error / unparseable / no reviewer ........... card + fixed line
+    timeout (45 s, shell commands 60 s) / error / unparseable / no reviewer ........... card + fixed line
 ```
 
 "Approved" is exactly the user's *Allow once* for that card's binding: the

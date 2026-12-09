@@ -14,6 +14,7 @@ import { BrowserRouter } from '../src/browser-router.ts'
 import { OwnBrowsers } from '../src/own-browser.ts'
 import { BRIDGE_CONFIG_PATH, BRIDGE_PATH, bridgeConfigPayload, DEVTOOLS_CAPS_VERSION } from '../src/protocol.ts'
 import { BridgeServer, type HostApprovalOutcome, type HostApprovalRequest } from '../src/server.ts'
+import { parseProgram, runProgram } from '../src/run-program.ts'
 import { SessionTaintRegistry } from '../src/session-taint.ts'
 
 const enabled = process.env.DSH_OWN_BROWSER_E2E === '1'
@@ -91,6 +92,21 @@ describe.skipIf(!enabled)('the agent\'s own browser, for real', { timeout: 60_00
     expect(JSON.stringify(shot).length).toBeGreaterThan(5_000)
     expect(asked).toEqual([])
     expect(taint.isTainted('session-a')).toBe(false)
+  })
+
+  it('a program and the full tab list on the conversation\'s own page keep it clean', async () => {
+    // Every program used to leave its tool call unvouched (the extension's approval answer did
+    // not say it was fixed text), so the bridge tainted the conversation, every agent above it,
+    // and every subagent spawned after; the full tab list tainted on the browser's empty tab.
+    const shot = await call('browser_snapshot', {})
+    const index = Number(/\[(\d+)\][^\n]*Press me/u.exec(shot.text)?.[1])
+    const signal = new AbortController().signal
+    const outcome = await runProgram(server, parseProgram([{ tool: 'browser_click', args: { index } }, { tool: 'browser_type', args: { index, text: 'x' } }]), { signal, sessionId: 'session-a', toolCallId: 'run-1' }, { toolTimeoutMs: 30_000 })
+    expect(outcome.stop).toBe('error')
+    expect(taint.takeExempt('session-a', 'run-1')).toBe(true)
+    await call('browser_list_tabs', { details: true })
+    await call('browser_console_eval', { expression: '1 + 1' })
+    expect(asked).toEqual([])
   })
 
   it('gives another conversation its own browser, and a subagent its parent\'s', async () => {

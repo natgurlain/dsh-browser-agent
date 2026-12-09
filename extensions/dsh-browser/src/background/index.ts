@@ -2631,8 +2631,8 @@ interface AutoCall {
   onAuto?: (reviewed: boolean) => void
 }
 
-/** Longest a review RPC may take; the bridge answers "deny" after 20 s itself. */
-const AUTO_REVIEW_RPC_TIMEOUT_MS = 22_000
+/** Longest a review RPC may take; the bridge answers "deny" after 45 s itself (AUTO_REVIEW_TIMEOUT_MS). */
+const AUTO_REVIEW_RPC_TIMEOUT_MS = 47_000
 
 /**
  * Auto approve's decision for one card the ordinary flow would show
@@ -3247,6 +3247,11 @@ function routeToolCall(call: ToolCall): void {
         signal: controller.signal,
       })
     : call.name === 'browser_run'
+    // Every answer of the program's approval call is this extension's own fixed text
+    // (taint.ts CONTENT_FREE_TOOLS). Saying so lets the bridge vouch for the run: the
+    // model-facing browser_run result taints there unless every request under its
+    // tool call is vouched, and an unmarked approval answer made every program taint
+    // its conversation and, through it, every agent above and spawned after.
     ? approveProgram(call, {
         grants: programGrants,
         resolveTab: () => resolveToolTab(call.sessionId),
@@ -3257,7 +3262,7 @@ function routeToolCall(call: ToolCall): void {
         allowSeries: (sessionId, steps, tabId, documentKey) => learning.claimSeries(sessionId, steps, tabId, documentKey),
         cardNote: (sessionId, steps) => learning.cardNote(sessionId, steps),
         onContinued: () => { activeCall.decision = 'program-approved' },
-      })
+      }).then((answer): ToolAnswer => ({ ...answer, pageFree: true }))
     : call.name === 'browser_open_tab'
     ? resolveOpenTabWindow(call.sessionId).then((target) => 'ok' in target
       ? target
