@@ -33,7 +33,7 @@ import type { WebRoute, WebAuthRequest, WebUpgradeRoute } from '@deepseek-ai/dsh
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { BridgeServer, DEFAULT_MAX_APPROVAL_HOLD_MS } from './server.ts'
 import { detectDshVersion, dshSupport, unsupportedDshError, untestedDshWarning } from './dsh-support.ts'
-import { createHostApprovalRequester, type AgentLookup, type ApprovalServiceLike } from './host-approval.ts'
+import { createHostApprovalRequester, type AgentLookup, type ApprovalServiceLike, type ApprovalsRelayLike } from './host-approval.ts'
 import { BrowserContextInjector } from './browser-context.ts'
 import { AuditLog, ToolCallAuditor } from './audit-log.ts'
 import { createBrowserToolCall, registerBrowserTools } from './tools.ts'
@@ -410,6 +410,7 @@ function mountBridge(
   const askTaintedCall = createHostApprovalRequester(
     () => ctx.get('approval' as never) as ApprovalServiceLike | undefined,
     () => ctx.agents as unknown as AgentLookup,
+    () => ctx.get('approvalsRelay' as never) as ApprovalsRelayLike | undefined,
   )
   // Auto approve's reviewer (auto-review.ts), shared by the panel's reviews and tainted shell commands.
   // In a conversation started in DSH itself the user types in DSH, so every prompt they submitted there
@@ -644,6 +645,7 @@ function mountBridge(
     requestHostApproval: createHostApprovalRequester(
       () => ctx.get('approval' as never) as ApprovalServiceLike | undefined,
       () => ctx.agents as unknown as AgentLookup,
+      () => ctx.get('approvalsRelay' as never) as ApprovalsRelayLike | undefined,
     ),
     maxApprovalHoldMs: DEFAULT_MAX_APPROVAL_HOLD_MS,
     // The Auto approve reviewer runs here on the Host, with the conversation's own model (auto-review.ts).

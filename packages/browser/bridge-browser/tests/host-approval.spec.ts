@@ -47,6 +47,25 @@ describe('createHostApprovalRequester', () => {
     await expect(createHostApprovalRequester(() => asking, () => ({ get: () => ({ session }) }))(request())).resolves.toBe('rejected')
   })
 
+  it('puts a subagent\'s question to the lead conversation through dsh-approvals-relay', async () => {
+    const session = { id: 's1' }
+    const agent = { session }
+    const service = { request: vi.fn(async () => 'rejected'), overrideOf: () => 'never' }
+    const relay = { askInLeadConversation: vi.fn(async () => 'allowed-once') }
+    const req = request()
+    await expect(createHostApprovalRequester(() => service, () => ({ get: () => agent }), () => relay)(req)).resolves.toBe('allowed-once')
+    expect(relay.askInLeadConversation).toHaveBeenCalledWith({ agent, toolName: 'browser_type', reason: 'why', signal: req.signal })
+    expect(service.request).not.toHaveBeenCalled()
+    // Its other answers pass through; anything unknown, a throw or no relay is no grant.
+    for (const [answer, outcome] of [['rejected', 'rejected'], ['unavailable', 'unavailable'], ['yes', 'unavailable']] as const) {
+      await expect(createHostApprovalRequester(() => service, () => ({ get: () => agent }), () => ({ askInLeadConversation: async () => answer }))(request()))
+        .resolves.toBe(outcome)
+    }
+    await expect(createHostApprovalRequester(() => service, () => ({ get: () => agent }), () => ({ askInLeadConversation: async () => { throw new Error('idle') } }))(request()))
+      .resolves.toBe('unavailable')
+    await expect(createHostApprovalRequester(() => service, () => ({ get: () => agent }), () => undefined)(request())).resolves.toBe('unavailable')
+  })
+
   it('does not ask once the browser has already withdrawn the question', async () => {
     const service = { request: vi.fn(async () => 'allowed-once') }
     const controller = new AbortController()

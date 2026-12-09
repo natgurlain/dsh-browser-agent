@@ -28,6 +28,14 @@ export interface ApprovalServiceLike {
   config?: { policy?: unknown }
 }
 
+/**
+ * The slice of @natgurlain/dsh-approvals-relay this adapter uses: it shows
+ * the question as DSH's own card in the subagent's lead conversation.
+ */
+export interface ApprovalsRelayLike {
+  askInLeadConversation(request: { agent: never; toolName: string; reason?: string; signal?: AbortSignal }): Promise<unknown>
+}
+
 /** The slice of dsh's AgentRegistry this adapter uses. */
 export interface AgentLookup {
   get(id: never): unknown
@@ -39,11 +47,14 @@ const OUTCOMES: ReadonlySet<unknown> = new Set<HostApprovalOutcome>(['allowed-on
  * Build the bridge's `requestHostApproval` dependency.
  * @param approval - resolves the live approval service (or undefined).
  * @param agents - resolves a live agent by session id.
+ * @param relay - resolves dsh-approvals-relay, if installed: under the
+ *   `never` policy (subagents) the question goes to the lead conversation.
  * @returns a requester that never throws and never grants by accident.
  */
 export function createHostApprovalRequester(
   approval: () => ApprovalServiceLike | undefined,
   agents: () => AgentLookup | undefined,
+  relay: () => ApprovalsRelayLike | undefined = () => undefined,
 ): (request: HostApprovalRequest) => Promise<HostApprovalOutcome> {
   return async ({ sessionId, toolName, callId, reason, signal }) => {
     if (signal.aborted) return 'cancelled'
@@ -57,7 +68,12 @@ export function createHostApprovalRequester(
       // side panel stay able to decide (still fail closed on timeout).
       const session = (agent as { session?: unknown }).session
       const policy = (session === undefined ? undefined : service.overrideOf?.(session as never)) ?? service.config?.policy
-      if (policy === 'never') return 'unavailable'
+      if (policy === 'never') {
+        // A subagent: dsh-approvals-relay can put the question to the user in
+        // the lead conversation (DSH's own card, Allow once or Reject).
+        const relayed = await relay()?.askInLeadConversation({ agent: agent as never, toolName, reason, signal })
+        return OUTCOMES.has(relayed) ? relayed as HostApprovalOutcome : 'unavailable'
+      }
       const outcome = await service.request({
         agent: agent as never,
         toolName,
