@@ -1,7 +1,7 @@
 {
   "name": "@natgurlain/dsh-browser-agent",
   "description": "Browser bridge: authenticated WebSocket transport, page controls, screenshots, and developer tools through the user's browser extension",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "author": "Yuxiang Lin",
   "license": "MIT",
   "homepage": "https://github.com/natgurlain/dsh-browser-agent#readme",
@@ -28,7 +28,7 @@
   },
   "engines": {
     "node": ">=24.9.0",
-    "dsh": "^0.2.3-alpha.4"
+    "dsh": ">=0.2.3-alpha.4 <0.4.0-0"
   },
   "icon": "./icon.svg",
   "dsh": {

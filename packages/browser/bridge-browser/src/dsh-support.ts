@@ -27,14 +27,20 @@ export const TESTED_DSH_VERSIONS: readonly string[] = ['0.2.3-alpha.4']
 
 /**
  * `engines.dsh` in package.json: the range DSH enforces before it loads the
- * plugin. The lower bound is the oldest tested release. The upper bound
- * (below 0.3.0) is wider than the tested list on purpose: a newer 0.2.x loads
- * and gets the warning below instead of being refused until the matrix reruns.
+ * plugin. The lower bound is the oldest tested release. The upper bound keeps
+ * every 0.3.x release (prereleases included) loadable while 0.4.0 prereleases
+ * stay out; a release inside the range but outside the tested list loads and
+ * gets the warning below instead of being refused until the matrix reruns.
  */
-export const SUPPORTED_DSH_RANGE = '^0.2.3-alpha.4'
+export const SUPPORTED_DSH_RANGE = '>=0.2.3-alpha.4 <0.4.0-0'
 
-/** The range of every `@deepseek-ai/dsh-*` peer dependency in package.json. */
-export const DSH_PEER_RANGE = SUPPORTED_DSH_RANGE
+/**
+ * The range of every `@deepseek-ai/dsh-*` peer dependency in package.json.
+ * Deliberately narrower than SUPPORTED_DSH_RANGE: widening it would pull 0.3.0
+ * dependencies into a profile still running 0.2.3, so the peers stay on the
+ * tested 0.2.x release until the 0.3.x migration lands.
+ */
+export const DSH_PEER_RANGE = '^0.2.3-alpha.4'
 
 const DSH_HOST_PACKAGE = '@deepseek-ai/dsh'
 
