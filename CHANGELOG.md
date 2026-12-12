@@ -3,6 +3,18 @@
 Each `## vX.Y.Z` section becomes the notes of that GitHub release
 (`scripts/package-release.mjs --notes`), followed by the SHA-256 digests of its assets.
 
+## v0.4.6
+
+A documentation release: the READMEs cross-link the plugin suite.
+
+- **README.md and README.zh.md now cross-link every other plugin in the DSH suite**
+  (approvals relay, backup model, code checker, dev ports, dreaming, health check,
+  prompt improver, queue keeper, remote, self context, token usage, free web search),
+  replacing the older plugin table with bulleted links.
+- **No functional change**: the plugin, the extension, the installers and the release
+  assets are identical to v0.4.5. The version is bumped only so the committed README
+  updates publish to npm and the release carries the updated documentation.
+
 ## v0.4.5
 
 The plugin loads on DSH 0.3.x again.
