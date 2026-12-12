@@ -381,14 +381,17 @@ Chrome 本机使用无需配置：安装器会把桥接 token 放到已安装的
 
 ## 更多 DSH 插件
 
-| | 插件 | 作用 |
-|---|---|---|
-| <img src="https://github.com/natgurlain/dsh-dreaming/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-dreaming**](https://github.com/natgurlain/dsh-dreaming) | 在你空闲时把过往会话整理成经审阅、带版本的记忆 |
-| <img src="https://github.com/natgurlain/dsh-remote/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-remote**](https://github.com/natgurlain/dsh-remote) | 通过 SSH 在远程机器上工作；密钥和模型留在本机 |
-| <img src="https://github.com/natgurlain/dsh-free-web-search/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-free-web-search**](https://github.com/natgurlain/dsh-free-web-search) | 无需付费搜索 API 的 `web_search` |
-| <img src="https://github.com/natgurlain/dsh-prompt-improver/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-prompt-improver**](https://github.com/natgurlain/dsh-prompt-improver) | 输入框里的“改进”按钮，结合项目文件改写你的草稿 |
-| <img src="https://github.com/natgurlain/dsh-token-usage/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-token-usage**](https://github.com/natgurlain/dsh-token-usage) | 按天、模型、项目和会话统计 token，并在设置里显示图表 |
-| <img src="https://github.com/natgurlain/dsh-self-context/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-self-context**](https://github.com/natgurlain/dsh-self-context) | 智能体维护一张工作图并折叠已完成的步骤，长任务也能放进上下文 |
-| <img src="https://github.com/natgurlain/dsh-code-checker/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-code-checker**](https://github.com/natgurlain/dsh-code-checker) | 编辑之后立即让智能体看到这次编辑带来的类型错误和缺失的导入 |
-| <img src="https://github.com/natgurlain/dsh-health-check/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-health-check**](https://github.com/natgurlain/dsh-health-check) | 一个页面显示模型、插件、SSH 主机和浏览器是否正常 |
-| <img src="https://github.com/natgurlain/dsh-backup-model/blob/main/icon.svg?raw=true" width="36" alt=""> | [**dsh-backup-model**](https://github.com/natgurlain/dsh-backup-model) | 模型服务器连不上时，请求改发到你选定的模型 |
+以下是 [@natgurlain](https://github.com/natgurlain) 的 13 个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件：
+
+- [dsh-token-usage](https://github.com/natgurlain/dsh-token-usage) — 你的 token 都花在哪里：按天、模型、项目和会话统计
+- [dsh-prompt-improver](https://github.com/natgurlain/dsh-prompt-improver) — “改进”按钮，用你项目的真实文件改写你的草稿
+- [dsh-dreaming](https://github.com/natgurlain/dsh-dreaming) — 在对话之间回顾过往会话，将其整理为带版本的记忆
+- [dsh-code-checker](https://github.com/natgurlain/dsh-code-checker) — 每次编辑后，让智能体看到它引入的类型错误和缺失的导入
+- [dsh-health-check](https://github.com/natgurlain/dsh-health-check) — 一个页面显示哪些功能正常、哪些不正常
+- [dsh-backup-model](https://github.com/natgurlain/dsh-backup-model) — 当你的模型无法访问时，由备用模型应答
+- [dsh-approvals-relay](https://github.com/natgurlain/dsh-approvals-relay) — 审批卡片能送达你，支持 Mac 和手机通知
+- [dsh-dev-ports](https://github.com/natgurlain/dsh-dev-ports) — 智能体从本机端口注册表取端口，并把友好的 URL 交给你
+- [dsh-queue-keeper](https://github.com/natgurlain/dsh-queue-keeper) — 排队的消息在重启后依然保留
+- [dsh-free-web-search](https://github.com/natgurlain/dsh-free-web-search) — 免费网页搜索：Tavily、Brave、SearXNG、通过 Grok 搜索 X、Wikipedia/Hacker News
+- [dsh-self-context](https://github.com/natgurlain/dsh-self-context) — 工作图加上对智能体历史的可逆折叠/展开
+- [dsh-remote](https://github.com/natgurlain/dsh-remote) — 从桌面应用在 SSH 主机上工作

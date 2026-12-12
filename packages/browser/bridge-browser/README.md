@@ -192,3 +192,20 @@ Rules that still hold:
 - Accessible cross-origin iframes are snapshotted and operated with stable `(frame, index)` addresses. Restricted or short-lived frames are reported as unavailable without failing the whole page snapshot.
 - Token rotation is manual (edit `~/.dsh/ext-bridge-token` or set `token` in config); no expiry. An extension that obtained the token by pairing must pair again after a rotation.
 - Pairing (for extensions without an installer-written token) is a password-authenticated key exchange keyed by a six-character code the extension shows and the user types into DSH; see `docs/store/README.md`. Paired extensions (Chrome IDs and Firefox origins) are kept in `~/.dsh/browser-paired-extensions.json` and can be unpaired in DSH Settings or with `/browser-pair unpair <extension>`: the extension's connection is closed and its origin refused. Unpairing does not take the token back; "Reset bridge token" (or `/browser-pair reset-token`) replaces it and disconnects every browser. A Firefox extension that is reinstalled gets a new origin, so for Firefox only the token reset is a complete cut-off.
+
+## More DSH plugins
+
+Part of a suite of 13 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugins by [@natgurlain](https://github.com/natgurlain):
+
+- [dsh-token-usage](https://github.com/natgurlain/dsh-token-usage) — where your tokens go, by day, model, project and session
+- [dsh-prompt-improver](https://github.com/natgurlain/dsh-prompt-improver) — an Improve button that rewrites your draft using your project's real files
+- [dsh-dreaming](https://github.com/natgurlain/dsh-dreaming) — reviews past sessions between conversations, consolidates them into versioned memory
+- [dsh-code-checker](https://github.com/natgurlain/dsh-code-checker) — after each edit, the agent sees the type errors and missing imports it introduced
+- [dsh-health-check](https://github.com/natgurlain/dsh-health-check) — one page showing what works and what doesn't
+- [dsh-backup-model](https://github.com/natgurlain/dsh-backup-model) — a backup model that answers when your own can't be reached
+- [dsh-approvals-relay](https://github.com/natgurlain/dsh-approvals-relay) — approval cards that reach you, with Mac and phone notifications
+- [dsh-dev-ports](https://github.com/natgurlain/dsh-dev-ports) — agents take ports from your machine's registry and hand you friendly URLs
+- [dsh-queue-keeper](https://github.com/natgurlain/dsh-queue-keeper) — queued messages survive restarts
+- [dsh-free-web-search](https://github.com/natgurlain/dsh-free-web-search) — free web search: Tavily, Brave, SearXNG, X via Grok, Wikipedia/Hacker News
+- [dsh-self-context](https://github.com/natgurlain/dsh-self-context) — a working graph plus reversible fold/unfold of the agent's history
+- [dsh-remote](https://github.com/natgurlain/dsh-remote) — work on SSH hosts from the desktop app

@@ -119,3 +119,20 @@ dsh 的**浏览器操作桥**挂载经过 token 认证的 WebSocket 通道（`/e
 - 同时仅有一个活动扩展连接。
 - 可访问的跨源 iframe 会进入快照，并通过稳定的 `(frame, index)` 地址执行操作；受保护或已销毁的 frame 会标记为不可访问，不影响整页快照。
 - token 手动轮换（改 `~/.dsh/ext-bridge-token` 或配置 `token`），无过期。
+
+## 更多 DSH 插件
+
+以下是 [@natgurlain](https://github.com/natgurlain) 的 13 个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件：
+
+- [dsh-token-usage](https://github.com/natgurlain/dsh-token-usage) — 你的 token 都花在哪里：按天、模型、项目和会话统计
+- [dsh-prompt-improver](https://github.com/natgurlain/dsh-prompt-improver) — “改进”按钮，用你项目的真实文件改写你的草稿
+- [dsh-dreaming](https://github.com/natgurlain/dsh-dreaming) — 在对话之间回顾过往会话，将其整理为带版本的记忆
+- [dsh-code-checker](https://github.com/natgurlain/dsh-code-checker) — 每次编辑后，让智能体看到它引入的类型错误和缺失的导入
+- [dsh-health-check](https://github.com/natgurlain/dsh-health-check) — 一个页面显示哪些功能正常、哪些不正常
+- [dsh-backup-model](https://github.com/natgurlain/dsh-backup-model) — 当你的模型无法访问时，由备用模型应答
+- [dsh-approvals-relay](https://github.com/natgurlain/dsh-approvals-relay) — 审批卡片能送达你，支持 Mac 和手机通知
+- [dsh-dev-ports](https://github.com/natgurlain/dsh-dev-ports) — 智能体从本机端口注册表取端口，并把友好的 URL 交给你
+- [dsh-queue-keeper](https://github.com/natgurlain/dsh-queue-keeper) — 排队的消息在重启后依然保留
+- [dsh-free-web-search](https://github.com/natgurlain/dsh-free-web-search) — 免费网页搜索：Tavily、Brave、SearXNG、通过 Grok 搜索 X、Wikipedia/Hacker News
+- [dsh-self-context](https://github.com/natgurlain/dsh-self-context) — 工作图加上对智能体历史的可逆折叠/展开
+- [dsh-remote](https://github.com/natgurlain/dsh-remote) — 从桌面应用在 SSH 主机上工作
