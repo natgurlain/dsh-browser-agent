@@ -3,6 +3,19 @@
 Each `## vX.Y.Z` section becomes the notes of that GitHub release
 (`scripts/package-release.mjs --notes`), followed by the SHA-256 digests of its assets.
 
+## v0.4.5
+
+The plugin loads on DSH 0.3.x again.
+
+- **`engines.dsh` widened to `>=0.2.3-alpha.4 <0.4.0-0`**: the runtime gate now accepts
+  0.3.0-alpha.1 and every later 0.3.x release, while 0.2.3-alpha.4 keeps working and 0.4.0
+  prereleases stay out. The old caret range (`^0.2.3-alpha.4`) stops below 0.3.0-0 under
+  prerelease semantics, so it refused 0.3.0-alpha.1.
+- **The declarations stay in sync, the dependencies do not**: `BRIDGE_PACKAGE_VERSION` and
+  `SUPPORTED_DSH_RANGE` follow the manifest; `DSH_PEER_RANGE` is deliberately decoupled and
+  pinned at `^0.2.3-alpha.4`, so every `@deepseek-ai/dsh-*` peer dependency is unchanged and
+  a profile still running 0.2.3 never pulls 0.3.0 packages.
+
 ## v0.4.4
 
 A subagent's browser question can now reach you.
