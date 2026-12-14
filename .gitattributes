@@ -1,0 +1,2 @@
+# Every checkout has LF, on Windows too: the shell and PowerShell scripts need it, and the tests read them as they are.
+* text=auto eol=lf

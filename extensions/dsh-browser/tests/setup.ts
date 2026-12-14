@@ -2,7 +2,23 @@
  * jsdom test setup: jsdom has no layout engine, so getBoundingClientRect
  * returns all zeros (which the visibility filter reads as hidden), and it
  * does not implement CSS.escape. Stub both with browser-equivalent behavior.
+ *
+ * Intervals end with the test that started them: a background that was left
+ * awake would go on ticking, and fail the run once `chrome` is gone.
  */
+
+import { afterEach } from 'vitest'
+
+const realSetInterval = globalThis.setInterval
+const intervals: Array<ReturnType<typeof setInterval>> = []
+globalThis.setInterval = ((...args: Parameters<typeof setInterval>) => {
+  const handle = realSetInterval(...args)
+  intervals.push(handle)
+  return handle
+}) as typeof setInterval
+afterEach(() => {
+  for (const handle of intervals.splice(0)) clearInterval(handle)
+})
 
 const FAKE_RECT: DOMRect = {
   x: 0,

@@ -126,7 +126,7 @@ test('real DSH composition: a row saved under the old name is skipped until it i
   chmodSync(join(home, 'profiles', 'web', 'cordis.patch.yml'), 0o600)
   assert.deepEqual(migrate(home, ['web']).rewritten, [{ path: join(home, 'profiles', 'web', 'cordis.patch.yml'), count: 1 }])
   const migrated = join(home, 'profiles', 'web', 'cordis.patch.yml')
-  assert.equal(statSync(migrated).mode & 0o777, 0o600, 'the file mode is kept')
+  if (process.platform !== 'win32') assert.equal(statSync(migrated).mode & 0o777, 0o600, 'the file mode is kept')
   assert.match(readFileSync(migrated, 'utf8'), /^# Saved from the plugin settings page\.$/mu, 'comments are kept')
   const after = composedBridge(migrated)
   assert.equal(after.entry.config.autoReview, false)

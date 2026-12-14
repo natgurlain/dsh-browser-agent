@@ -41,5 +41,7 @@ const cacheManifest = realpathSync(providers.get(cacheName))
 assert.equal(require.resolve(`${cacheName}/package.json`), cacheManifest, 'root and host must resolve the same cache')
 const entry = createRequire(cacheManifest).resolve(cacheName)
 const { default: Cache } = await import(pathToFileURL(entry).href)
-assert.equal(typeof Cache.prototype.hydratePrepared, 'function', `${entry}: hydratePrepared missing`)
+assert.equal(typeof Cache, 'function', `${entry}: no cache service`)
+// DSH 0.3.0 dropped this method together with the code that called it.
+if (/^0\.[0-2]\./u.test(version)) assert.equal(typeof Cache.prototype.hydratePrepared, 'function', `${entry}: hydratePrepared missing`)
 console.log('DSH runtime dependency checks passed')

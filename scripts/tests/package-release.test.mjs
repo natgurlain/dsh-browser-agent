@@ -131,7 +131,8 @@ test('the source archive holds the tracked files under one top-level directory',
     assert.equal(names.includes(`dsh-browser-v9.9.9/${needed}`), true, needed)
   }
   assert.equal(names.some(name => /(^|\/)(node_modules|dist|\.git)\//.test(name)), false)
-  assert.equal(entries.find(entry => entry.name.endsWith('/scripts/install.sh')).mode, 0o755)
+  // Windows keeps no executable bit; releases are packed on Linux.
+  if (process.platform !== 'win32') assert.equal(entries.find(entry => entry.name.endsWith('/scripts/install.sh')).mode, 0o755)
   assert.deepEqual(names, names.toSorted())
 })
 

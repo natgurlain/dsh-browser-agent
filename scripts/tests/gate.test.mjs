@@ -59,7 +59,7 @@ test('the gate commands are the documented ones, with a bounded worker count for
   assert.equal(command('build-firefox'), 'pnpm --filter dsh-browser-extension run build:firefox')
   assert.equal(command('smoke-runtime'), 'pnpm test:smoke')
   assert.equal(command('smoke-browser'), 'pnpm test:browser')
-  assert.match(command('model-free', { outputDir: '/out' }), /^node benchmark\/model-free-check\.mjs --output \/out[/\\]model-free-check\.json$/u)
+  assert.match(command('model-free', { outputDir: '/out' }), /^node benchmark\/model-free-check\.mjs --output [/\\]out[/\\]model-free-check\.json$/u)
   // Every `pnpm <script>` the gate names exists, and the gate is itself a root script.
   const scripts = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).scripts
   assert.equal(scripts.gate, 'node scripts/gate.mjs')

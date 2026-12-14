@@ -432,7 +432,8 @@ export async function runAutoReviewSmoke(ctx) {
   autoModel.setTurn('AR4', [{ name: 'browser_click', args: { selector: '#submit' } }])
   const timedFrom = Date.now()
   await send('AR4 Submit the contact form again.')
-  await askCard.waitFor({ timeout: 30_000 })
+  // The reviewer's limit is 45 s (AUTO_REVIEW_TIMEOUT_MS in the bridge's auto-review.ts).
+  await askCard.waitFor({ timeout: 75_000 })
   const waited = Date.now() - timedFrom
   assert.match(await chat.locator('.approval-auto-review').textContent(), /did not answer in time/u)
   assert.ok(waited >= 7_000, `the card waited for the reviewer's time limit (${waited} ms)`)
