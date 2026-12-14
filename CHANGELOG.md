@@ -3,6 +3,20 @@
 Each `## vX.Y.Z` section becomes the notes of that GitHub release
 (`scripts/package-release.mjs --notes`), followed by the SHA-256 digests of its assets.
 
+## v0.4.7
+
+Saving a form is reported as what it is, however slow the server.
+
+- **An action waits for the page the browser is already loading.** After a click, the extension
+  waited until the page had been quiet for a moment, at most a quarter of a second. A form whose
+  server took longer was reported as settled with no visible changes, as if the click had done
+  nothing, and the agent could submit it again. Once the browser announces that it is leaving the
+  page, the action now waits for the new one, at most 5 seconds. If none arrives (a slow server, a
+  download), the answer says so and tells the agent not to repeat the action. Clicks and keys sent
+  as real input report the new page too.
+
+Reload the extension after updating: the fix is in it.
+
 ## v0.4.6
 
 A documentation release: the READMEs cross-link the plugin suite.
