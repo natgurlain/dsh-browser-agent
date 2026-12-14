@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runAction, waitForPageSettled, type PageSettlePolicy } from '../src/content/actions.ts'
+import { listenForLeaving, runAction, waitForPageSettled, type PageSettlePolicy } from '../src/content/actions.ts'
 import type { ElementIds } from '../src/content/ids.ts'
 
 const POLICY: PageSettlePolicy = {
@@ -61,6 +61,49 @@ describe('waitForPageSettled', () => {
     clearInterval(mutations)
     await vi.advanceTimersByTimeAsync(1)
     await expect(pending).resolves.toBe(true)
+  })
+})
+
+describe('a page that is being replaced', () => {
+  const click = async (): Promise<{ text: string }> => {
+    const button = document.createElement('button')
+    button.textContent = 'Save'
+    document.body.append(button)
+    button.id = 'save'
+    button.scrollIntoView = () => {}
+    return runAction('browser_click', { selector: '#save' }, { ids: {} as ElementIds, budget: { maxItems: 50, maxForms: 10, maxChars: 4_000 } }).finally(() => { button.remove() })
+  }
+
+  it('is waited for after a click, and the result says so when it never arrives', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete')
+    let text: string | undefined
+    const pending = click().then((result) => { text = result.text })
+    await vi.advanceTimersByTimeAsync(20)
+    window.dispatchEvent(new Event('beforeunload'))
+    // Long after the page went quiet: no claim that nothing happened.
+    await vi.advanceTimersByTimeAsync(4_500)
+    expect(text).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await pending
+    expect(text).toMatch(/none has arrived after 5 s.*Do not repeat the action/u)
+    // The next action is not held up by it.
+    const next = click()
+    await vi.advanceTimersByTimeAsync(300)
+    expect((await next).text).toMatch(/^Clicked button \(#save\)\.$/u)
+  })
+
+  it('does not hold up a wait the agent asked for, and is listened for only around actions', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete')
+    const removed = vi.spyOn(window, 'removeEventListener')
+    listenForLeaving()
+    window.dispatchEvent(new Event('beforeunload'))
+    const pending = waitForPageSettled(POLICY, false)
+    await vi.advanceTimersByTimeAsync(25)
+    await expect(pending).resolves.toBe(true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(removed).toHaveBeenCalledWith('beforeunload', expect.any(Function))
   })
 })
 

@@ -51,8 +51,37 @@ const TYPE_SETTLE: PageSettlePolicy = { minimumMs: 32, quietMs: 32, maxAfterRead
 const ACTION_SETTLE: PageSettlePolicy = { minimumMs: 100, quietMs: 50, maxAfterReadyMs: 250, timeoutMs: 5_000 }
 const SCROLL_SETTLE: PageSettlePolicy = { minimumMs: 50, quietMs: 50, maxAfterReadyMs: 150, timeoutMs: 5_000 }
 const EXPLICIT_WAIT_SETTLE: PageSettlePolicy = { minimumMs: 100, quietMs: 100, maxAfterReadyMs: 1_000, timeoutMs: 5_000 }
+/** Longest an action waits for the page the browser began to load in place of this one. */
+const LEAVING_MAX_MS = 5_000
+/** How long after an action `beforeunload` is listened for. */
+const LEAVING_LISTEN_MS = 10_000
 /** Keep automatic action context focused while preserving the negotiated full snapshot budget. */
 const ACTION_DELTA_MAX_CHARS = 4_000
+
+let leavingAt: number | undefined
+let leavingListener: ReturnType<typeof setTimeout> | undefined
+/** The last wait ended with the announced page still missing. */
+let newPageMissing = false
+
+function onBeforeUnload(): void {
+  leavingAt = performance.now()
+}
+
+/**
+ * Notice when the browser starts to load another page here (a submitted form,
+ * a script setting the address). The server may take much longer to answer
+ * than a page takes to settle, and "settled, no changes" would tell the agent
+ * that its click did nothing. Listens only around actions, because a standing
+ * `beforeunload` listener can keep a page out of the back/forward cache.
+ */
+export function listenForLeaving(): void {
+  if (leavingListener === undefined) window.addEventListener('beforeunload', onBeforeUnload)
+  else clearTimeout(leavingListener)
+  leavingListener = setTimeout(() => {
+    leavingListener = undefined
+    window.removeEventListener('beforeunload', onBeforeUnload)
+  }, LEAVING_LISTEN_MS)
+}
 
 /**
  * Wait for document readiness and a mutation-free window. The old fixed delay
@@ -60,9 +89,16 @@ const ACTION_DELTA_MAX_CHARS = 4_000
  * update landed near its boundary. This observer returns early on already
  * stable pages, extends only for real mutations, and stays bounded on pages
  * with continuous animation.
+ *
+ * Once the browser has begun to load another page in place of this one, the
+ * wait lasts until this document is replaced (the caller then learns that the
+ * page navigated), at most {@link LEAVING_MAX_MS}.
+ *
+ * @param awaitNewPage - false for a wait the agent asked for itself.
  */
-export function waitForPageSettled(policy: PageSettlePolicy = ACTION_SETTLE): Promise<boolean> {
+export function waitForPageSettled(policy: PageSettlePolicy = ACTION_SETTLE, awaitNewPage = true): Promise<boolean> {
   const startedAt = performance.now()
+  newPageMissing = false
   let readyAt = document.readyState === 'complete' ? startedAt : undefined
   let lastMutationAt = startedAt
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -82,6 +118,14 @@ export function waitForPageSettled(policy: PageSettlePolicy = ACTION_SETTLE): Pr
     const check = (): void => {
       timer = undefined
       const now = performance.now()
+      if (awaitNewPage && leavingAt !== undefined) {
+        const left = LEAVING_MAX_MS - (now - leavingAt)
+        if (left > 0) {
+          newPageMissing = true
+          timer = setTimeout(check, Math.ceil(left))
+          return
+        }
+      }
       if (readyAt === undefined && document.readyState === 'complete') {
         readyAt = now
         lastMutationAt = now
@@ -316,6 +360,7 @@ const VERIFIED_ACTIONS = new Set(['browser_click', 'browser_type', 'browser_pres
 
 /** Run one named action with its args. */
 export async function runAction(action: string, args: Record<string, unknown>, context: ActionContext): Promise<ActionResult> {
+  listenForLeaving()
   const ctx: ActionContext = context.generation === undefined ? { ...context, generation: abortGeneration } : context
   if (!VERIFIED_ACTIONS.has(action)) return runUnverified(action, args, ctx)
   const probe = beginVerification()
@@ -409,8 +454,11 @@ function resetDeltaState(): void {
   lastSnapshot = null
 }
 
+const NEW_PAGE_MISSING = `The browser began to load another page, but none has arrived after ${LEAVING_MAX_MS / 1_000} s: the server may be slow, or this was a download. Do not repeat the action; call browser_wait, then browser_snapshot.`
+
 /** Attach the settled page change while retaining the full view as the next delta baseline. */
-function withPageDelta(text: string, ctx: ActionContext): ActionResult {
+function withPageDelta(status: string, ctx: ActionContext): ActionResult {
+  const text = newPageMissing ? `${status} ${NEW_PAGE_MISSING}` : status
   if (ctx.includePageDelta !== true || lastSnapshot === null) return { text }
   const view = buildSnapshot(ctx.ids, { delta: true, budget: ctx.budget }, lastSnapshot)
   lastSnapshot = view
@@ -969,7 +1017,7 @@ async function waitAction(args: Record<string, unknown>, ctx: ActionContext): Pr
   const conditions = parseWaitConditions(args)
   if (conditions !== undefined) return conditionalWait(conditions, ctx)
   const ms = typeof args.ms === 'number' && args.ms > 0 ? args.ms : 0
-  await waitForPageSettled(EXPLICIT_WAIT_SETTLE)
+  await waitForPageSettled(EXPLICIT_WAIT_SETTLE, args.afterInput === true)
   if (ms > 0) await pause(ms, ctx)
   return withPageDelta(`The page is stable${ms > 0 ? ` after an additional ${ms}ms wait` : ''}.`, ctx)
 }

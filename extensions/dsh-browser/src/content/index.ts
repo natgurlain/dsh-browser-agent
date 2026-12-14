@@ -25,7 +25,7 @@
  */
 
 import { DEFAULT_SNAPSHOT_MAX_CHARS } from '@natgurlain/dsh-browser-agent/src/protocol.ts'
-import { abortRunningActions, runAction, ActionError, resolveActionTarget, typeTargetIsSensitive } from './actions.ts'
+import { abortRunningActions, listenForLeaving, runAction, ActionError, resolveActionTarget, typeTargetIsSensitive } from './actions.ts'
 import { describeActionTargets } from './describe.ts'
 import { AgentOverlay, type OverlayCopy, type PointKind } from './overlay.ts'
 import { ElementIds } from './ids.ts'
@@ -75,6 +75,7 @@ function onMessage(message: unknown, _sender: chrome.runtime.MessageSender, send
     return
   }
   if (msg.type === 'DSH_INPUT_SETUP') {
+    listenForLeaving()
     // Internal trusted-input plumbing: focus/selection/geometry for the
     // background's debugger-driven pointer and keyboard. Never model-facing.
     const request = (message as { request?: InputSetupRequest }).request

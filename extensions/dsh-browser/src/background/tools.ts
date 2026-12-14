@@ -631,6 +631,8 @@ async function frameNavigatedAway(tabId: number, frame: TabFrame): Promise<boole
   return false
 }
 
+const NAVIGATED = 'The page navigated to a new document while the action ran (for example, a form was submitted). Call browser_snapshot again after the page loads.'
+
 /** The status of an action whose page navigated before the content script could answer. */
 function navigatedDuringActionStatus(call: ToolCall): string {
   const verb = call.name === 'browser_click' ? 'Clicked'
@@ -638,7 +640,7 @@ function navigatedDuringActionStatus(call: ToolCall): string {
       : call.name === 'browser_select' ? 'Chose an option in'
         : call.name === 'browser_type' ? 'Typed into'
           : 'Acted on'
-  return `${verb} ${describeTarget(call.args)}. The page navigated to a new document while the action ran (for example, a form was submitted). Call browser_snapshot again after the page loads.`
+  return `${verb} ${describeTarget(call.args)}. ${NAVIGATED}`
 }
 
 /** Keep extension-authored action status outside the nonce-bound page-data boundary. */
@@ -722,7 +724,7 @@ async function settleAfterInput(
   try {
     const response = await chrome.tabs.sendMessage(
       tabId,
-      { type: 'DSH_ACTION', action: 'browser_wait', args: {}, budget, includePageDelta },
+      { type: 'DSH_ACTION', action: 'browser_wait', args: { afterInput: true }, budget, includePageDelta },
       frame.documentId === undefined ? { frameId: frame.frameId } : { documentId: frame.documentId },
     )
     if (isToolAnswer(response)) {
@@ -732,7 +734,8 @@ async function settleAfterInput(
       }
     }
   } catch {
-    // The page may be navigating; the trusted action itself already succeeded.
+    // The trusted action itself already succeeded; say when its page was replaced.
+    if (await frameNavigatedAway(tabId, frame)) return { ok: true, result: { text: `${status}${suffix}. ${NAVIGATED}` } }
   }
   return { ok: true, result: { text: `${status}${suffix}` } }
 }

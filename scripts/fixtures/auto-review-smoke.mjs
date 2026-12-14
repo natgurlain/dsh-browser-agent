@@ -51,8 +51,8 @@ export function handleAutoReviewRequest(request, response) {
     request.on('data', chunk => { body += chunk })
     request.on('end', () => {
       leadSaves.push(body)
-      // At once: the new page replaces the form before the click's own answer is due.
-      response.writeHead(303, { location: '/auto-review/lead/saved' }).end()
+      // As late as a real server: long after the form page itself has gone quiet.
+      setTimeout(() => { response.writeHead(303, { location: '/auto-review/lead/saved' }).end() }, 900)
     })
     return true
   }
